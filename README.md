@@ -17,7 +17,7 @@ python3 -m http.server   # visit http://localhost:8000
 `dist/` is committed so the site also hosts as-is without a build; re-run `npm run build` after editing `src/`.
 
 ## Deploying (Hostinger or any PHP host)
-Upload a zip of the live files only — `index.html`, `styles.css`, `api.php`, `.htaccess`, `robots.txt`,
+Upload a zip of the live files only — `index.html`, `styles.css`, `api.php`, `.htaccess`, `robots.txt`, `sw.js`, `manifest.webmanifest`,
 `assets/`, and `dist/seed.js` `dist/config.js` `dist/store.js` `dist/app.js` — into the site's `public_html`
 and extract it (on Hostinger: File Manager, or *Deploy static site archive*). Source files are never needed on
 the server. `.htaccess` forces HTTPS (GPS and camera need it) and keeps app files fresh after each deploy.
@@ -121,6 +121,21 @@ confirm an expected date (shown to the teacher with an optional note) and mark t
 teacher sees *placed → expected by → fulfilled (N days)*. The Operations KPI — average days to fulfil,
 share within `CONFIG.opsSlaDays` (default 3), expected dates kept, open/overdue — is shown to Operations
 and on the leadership overview.
+Requests are open from the 1st to the 5th of each month. After that a request is a **special case**: the
+teacher gives a reason and it waits for Parth or Manish (`top`) to approve it before Operations sees it. The
+overview lists special cases per month (asked · approved · fulfilled, by teacher).
+
+## Cover at another school
+Coordinators (for their teachers) and Parth/Manish assign teachers to another school for a date range, with a
+reason (`assignments`). On those days that school appears first in the teacher's check-in list.
+
+## Home-screen app and phone notifications
+`manifest.webmanifest` + `sw.js` make the site installable; after sign-in a card asks people to add it to the
+home screen (Chrome's own prompt on Android, Share → Add to Home Screen steps on iPhone) and to turn on
+notifications. Notifications are Web Push with no payload: `notify()` in `app.ts` names who should hear about
+an action, `api.php?a=notify` stores the note and wakes their phones, and `sw.js` fetches the note
+(`a=inbox`) and shows it. VAPID keys are created on first use in `robobox-data/vapid.pem`. On iPhone,
+notifications work only once the app has been added to the home screen (iOS 16.4+).
 
 ## Updates tab (every role)
 - **Official** — communications and the yearly holiday list, published by **HR**. Updates can be pinned and carry an attachment (≤20 MB). Everyone else reads;

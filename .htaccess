@@ -1,6 +1,8 @@
 # Robobox Teacher Excellence — hosting rules (Apache / LiteSpeed, e.g. Hostinger)
 Options -Indexes
 
+AddType application/manifest+json .webmanifest
+
 RewriteEngine On
 # Pass the sign-in token through to api.php (some Apache/LiteSpeed setups drop the Authorization header).
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
@@ -14,7 +16,7 @@ RewriteRule \.(ts|md|json|map|lock)$ - [F]
 
 <IfModule mod_headers.c>
   # Always revalidate, so a new deploy reaches everyone on their next open (ETags keep it cheap).
-  <FilesMatch "\.(html|js|css)$">
+  <FilesMatch "\.(html|js|css|webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   Header always set X-Content-Type-Options "nosniff"

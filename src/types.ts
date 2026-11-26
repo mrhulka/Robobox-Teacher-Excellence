@@ -20,6 +20,7 @@ interface Feedback {
   rag: RagKey; note: string; safety: boolean; score: number | null;
   actionPlan?: string; nextVisit?: string; // added later; older records may not have them
   inAt?: string; inDist?: number; // the coordinator's check-in at the school this review was written under
+  grades?: string[]; modules?: string[]; // every standard and module this review covers (grade/module hold them joined, for older readers)
 }
 interface Leave { id?: string; teacher: string; mod?: string; type: string; from: string; to: string; reason: string; status: string; decidedBy?: string; decidedAt?: string; applicant?: 'mod'; }
 interface ReqLine { component: string; qty: number; }
@@ -29,6 +30,7 @@ interface Requisition {
   lines?: ReqLine[]; items?: string; qty?: number; category?: string;
   note: string; status: string; createdAt?: string;
   eta?: string; opsNote?: string; fulfilledAt?: string; // set by the operations team
+  special?: boolean; specialReason?: string; decidedBy?: string; decidedAt?: string; // raised after the 5th: Parth or Manish approve before Operations sees it
 }
 interface Task { id?: string; teacher: string; title: string; detail: string; due: string; by: string; status: string; doneAt?: string; }
 interface Material { id?: string; title: string; note: string; by: string; kind: 'link' | 'file'; link?: string; fileName?: string; size?: number; mime?: string; createdAt?: string; }
@@ -49,7 +51,9 @@ interface VisitReason { id?: string; mod: string; month: string; done: number; t
 // A coordinator arriving at a school: geofenced, it records the date and time she reached it. Reviews open only after it.
 interface ModCheckin { id?: string; mod: string; school: string; date: string; at: string; dist: number; }
 interface Password { id?: string; key: string; hash: string; }
-interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done'; }
+interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done' | 'Not visited'; reason?: string; reasonAt?: string; }
+// Cover: teachers sent to another school for some days. That school unlocks for their check-in on those days.
+interface Assignment { id?: string; teachers: string[]; school: string; from: string; to: string; reason: string; by: string; at: string; }
 
 // Every collection the store holds. Keys double as STORE.get() arguments.
 interface Collections {
@@ -57,7 +61,7 @@ interface Collections {
   attendance: Attendance[]; feedback: Feedback[]; leaves: Leave[];
   requests: Requisition[]; tasks: Task[]; materials: Material[]; plans: VisitPlan[];
   notices: Notice[]; holidays: Holiday[]; events: SchoolEvent[];
-  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[];
+  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[];
 }
 
 interface Kit { id: string; name: string; items: [string, number | string][]; } // [component, standard kit qty]

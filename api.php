@@ -13,6 +13,11 @@
 //   POST ?a=file&id=… raw body (token) · GET ?a=file&id=…&token=… → the file
 //   GET  ?a=backup (token, Parth) → the whole data file, exactly as stored (no password hashes)
 //   GET  ?a=ping → {ok:true}   (the app uses this to know a server is there)
+//   GET  ?a=vapid → {key}  ·  POST ?a=subscribe {endpoint} (token)  ·  POST ?a=notify {to:[role:name|role:*|*],title,body} (token)
+//   POST ?a=inbox {endpoint} → {notes}   (the service worker asks what a push was about)
+//
+// Phone notifications are Web Push with no payload (so no message encryption): the push only wakes the phone's
+// service worker, which then asks ?a=inbox for that subscription's unread notes and shows them.
 //
 // Daily copies: the first request each day copies state.json and passwords.json into backups/<date>/ and
 // deletes copies older than 30 days. To restore a day, copy its state.json back over robobox-data/state.json.
@@ -31,7 +36,7 @@ header('X-Content-Type-Options: nosniff');
 $DATA = getenv('ROBOBOX_DATA') ?: dirname(__DIR__) . '/robobox-data';
 const MAX_FILE = 20 * 1024 * 1024;
 const COLLS = ['schools', 'attendance', 'feedback', 'leaves', 'requests', 'tasks', 'materials', 'plans',
-  'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins'];
+  'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments'];
 const ROLES = ['teacher', 'mod', 'ceo', 'ops', 'hr'];
 // Leadership sign-ins — keep in step with CONFIG.leaders in src/config.ts.
 const LEADERS = ['Parth', 'Manish', 'Sajesh', 'Yash'];
@@ -130,6 +135,61 @@ if ($a === 'login' && $method === 'POST') {
   out(200, ['token' => token($role, $name)]);
 }
 
+
+// ---------- phone notifications (Web Push, VAPID, empty payload) ----------
+function vapid(): array {
+  global $DATA; $f = "$DATA/vapid.pem";
+  if (!is_file($f)) { $k = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]); openssl_pkey_export($k, $pem); file_put_contents($f, $pem); chmod($f, 0600); }
+  $k = openssl_pkey_get_private((string) file_get_contents($f)); $ec = openssl_pkey_get_details($k)['ec'];
+  $pad = fn(string $x) => str_pad($x, 32, "\0", STR_PAD_LEFT);
+  return [$k, b64u("\x04" . $pad($ec['x']) . $pad($ec['y']))];
+}
+function vapidJwt(string $aud): string {
+  [$k] = vapid();
+  $host = 'https://' . preg_replace('/[^A-Za-z0-9.\-:]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+  $data = b64u('{"typ":"JWT","alg":"ES256"}') . '.' . b64u(json_encode(['aud' => $aud, 'exp' => time() + 12 * 3600, 'sub' => $host]));
+  openssl_sign($data, $der, $k, OPENSSL_ALGO_SHA256);
+  // DER (30 len 02 rlen r 02 slen s) → raw r||s, 32 bytes each
+  $rl = ord($der[3]); $r = substr($der, 4, $rl); $sl = ord($der[5 + $rl]); $s = substr($der, 6 + $rl, $sl);
+  $fix = fn(string $x) => str_pad(ltrim($x, "\0"), 32, "\0", STR_PAD_LEFT);
+  return $data . '.' . b64u($fix($r) . $fix($s));
+}
+$lk = fn(string $s): string => mb_strtolower(trim($s));
+function sendPushes(array $endpoints): array { // → endpoints the push service says are gone
+  if (!$endpoints || !function_exists('curl_multi_init')) return [];
+  [, $pub] = vapid(); $mh = curl_multi_init(); $hs = [];
+  foreach ($endpoints as $ep) {
+    $u = parse_url($ep); if (($u['scheme'] ?? '') !== 'https' || empty($u['host'])) continue;
+    $h = curl_init($ep);
+    curl_setopt_array($h, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => '', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6,
+      CURLOPT_HTTPHEADER => ['TTL: 86400', 'Urgency: normal', 'Content-Length: 0', 'Authorization: vapid t=' . vapidJwt('https://' . $u['host']) . ', k=' . $pub]]);
+    curl_multi_add_handle($mh, $h); $hs[$ep] = $h;
+  }
+  do { curl_multi_exec($mh, $run); curl_multi_select($mh, 1); } while ($run > 0);
+  $gone = [];
+  foreach ($hs as $ep => $h) { $c = curl_getinfo($h, CURLINFO_HTTP_CODE); if ($c === 404 || $c === 410) $gone[] = $ep; curl_multi_remove_handle($mh, $h); curl_close($h); }
+  curl_multi_close($mh);
+  return $gone;
+}
+
+if ($a === 'vapid') out(200, ['key' => vapid()[1]]);
+
+// The service worker, woken by a push, asks which notes it was for. The endpoint is the subscription's secret.
+if ($a === 'inbox' && $method === 'POST') {
+  $ep = (string) (body()['endpoint'] ?? '');
+  $notes = locked(function () use ($ep, $lk) {
+    global $DATA; $subs = readJson("$DATA/subs.json", []); if ($ep === '' || !isset($subs[$ep])) return [];
+    $key = $subs[$ep]['key']; $role = explode(':', $key)[0]; $seen = $subs[$ep]['seen'] ?? 0; $mine = [];
+    foreach (readJson("$DATA/notes.json", []) as $n) {
+      if ($n['t'] <= $seen) continue;
+      foreach ($n['to'] as $to) if ($to === '*' || $to === $role . ':*' || $lk($to) === $key) { $mine[] = ['id' => $n['id'], 'title' => $n['title'], 'body' => $n['body']]; break; }
+    }
+    $subs[$ep]['seen'] = microtime(true); writeJson("$DATA/subs.json", $subs);
+    return array_slice($mine, -3);
+  });
+  out(200, ['notes' => $notes]);
+}
+
 $me = who(); // everything below needs a signed-in person
 
 if ($a === 'password' && $method === 'POST') {
@@ -138,6 +198,37 @@ if ($a === 'password' && $method === 'POST') {
   if (mb_strlen($next) < 6 || mb_strtolower($next) === mb_strtolower($me['n'])) out(400, ['error' => 'weak']);
   locked(function () use ($key, $next) { global $DATA; $pws = readJson("$DATA/passwords.json", []); $pws[$key] = password_hash($next, PASSWORD_DEFAULT); writeJson("$DATA/passwords.json", $pws); });
   out(200, ['ok' => true]);
+}
+
+if ($a === 'subscribe' && $method === 'POST') {
+  $b = body(); $ep = (string) ($b['endpoint'] ?? ''); $off = !empty($b['off']);
+  if (!preg_match('#^https://#', $ep) || strlen($ep) > 1000) out(400, ['error' => 'bad']);
+  locked(function () use ($ep, $off, $me, $lk) { global $DATA; $subs = readJson("$DATA/subs.json", []);
+    if ($off) unset($subs[$ep]); else $subs[$ep] = ['key' => $lk($me['r'] . ':' . $me['n']), 'seen' => microtime(true), 'at' => date('c')];
+    writeJson("$DATA/subs.json", $subs); });
+  out(200, ['ok' => true]);
+}
+
+if ($a === 'notify' && $method === 'POST') {
+  $b = body(); $to = array_values(array_filter(array_map('strval', is_array($b['to'] ?? null) ? $b['to'] : []), fn($x) => $x !== '' && strlen($x) < 120));
+  $title = mb_substr(trim((string) ($b['title'] ?? '')), 0, 120); $text = mb_substr(trim((string) ($b['body'] ?? '')), 0, 300);
+  if (!$to || $title === '' || count($to) > 300) out(400, ['error' => 'bad']);
+  $me_key = $lk($me['r'] . ':' . $me['n']);
+  $eps = locked(function () use ($to, $title, $text, $me_key, $lk) {
+    global $DATA; $notes = readJson("$DATA/notes.json", []);
+    $notes[] = ['id' => bin2hex(random_bytes(6)), 't' => microtime(true), 'to' => $to, 'title' => $title, 'body' => $text];
+    writeJson("$DATA/notes.json", array_slice($notes, -500)); // ponytail: last 500 notes kept; plenty for a day's pushes
+    $eps = [];
+    foreach (readJson("$DATA/subs.json", []) as $ep => $sub) {
+      if ($sub['key'] === $me_key) continue; // never notify the person who did it
+      $role = explode(':', $sub['key'])[0];
+      foreach ($to as $t) if ($t === '*' || $t === $role . ':*' || $lk($t) === $sub['key']) { $eps[] = $ep; break; }
+    }
+    return $eps;
+  });
+  $gone = sendPushes($eps);
+  if ($gone) locked(function () use ($gone) { global $DATA; $subs = readJson("$DATA/subs.json", []); foreach ($gone as $g) unset($subs[$g]); writeJson("$DATA/subs.json", $subs); });
+  out(200, ['sent' => count($eps) - count($gone)]);
 }
 
 if ($a === 'backup' && $method === 'GET') {
