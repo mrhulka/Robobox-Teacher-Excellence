@@ -474,6 +474,7 @@ function people(): Person[] {
     ...STORE.get('moderators').map((m): Person => ({ role: 'mod', name: m, label: 'Coordinator', detail: plural(schoolsOfMod(m).length, 'school') })),
     ...CONFIG.leaders.map((l): Person => ({ role: 'ceo', name: l.name, label: l.title, detail: 'Leadership' })),
     { role: 'ops', name: 'Operations', label: 'Operations team', detail: 'Component requests' },
+    { role: 'ops', name: 'Test Operations', label: 'Operations team', detail: 'Test account' },
     { role: 'hr', name: 'HR', label: 'Human resources', detail: 'Updates and handbook' },
   ];
 }
@@ -535,6 +536,18 @@ async function pwOk(p: { role: Role; name: string }, pw: string): Promise<boolea
   const rec = STORE.get('passwords').find((x) => x.key === pwKey(p.role, p.name));
   if (!rec) return pw.trim().toLowerCase() === p.name.toLowerCase(); // default: their name, any case
   return rec.hash === await pwHash(rec.key, pw);
+}
+// Sajesh: sign in as a test teacher, coordinator or operations account to see that role. Sign out to come back.
+const TESTS: [Role, string, string][] = [['teacher', 'Test Teacher', 'Teacher'], ['mod', 'Test Coordinator', 'Coordinator'], ['ops', 'Test Operations', 'Operations']];
+function testCard(u: User): string {
+  if (!leaderOf(u.name)?.tester) return '';
+  return `<section class="card"><h3 class="card-title">Try another role</h3>
+    <p class="hint">Test accounts with their own test school — nothing real is changed. Sign out to come back as yourself.</p>
+    <div class="btn-row">${TESTS.map(([r, n, l]) => `<button class="btn ghost" onclick="tryAs('${r}','${n}')">${l}</button>`).join('')}</div></section>`;
+}
+function tryAs(role: string, name: string): void {
+  const p = people().find((x) => x.role === role && x.name === name); if (!p) return;
+  logout(); LG.pick = p; $('lgName').value = name; $('lgPw').value = name.toLowerCase(); void lgSubmit(new Event('submit'));
 }
 async function lgSubmit(e: Event): Promise<void> {
   e.preventDefault();
@@ -1234,7 +1247,7 @@ async function pickSelfie(input: HTMLInputElement): Promise<void> {
   } catch (e) { setErr('pfPhotoErr', 'Couldn’t read that photo — try again.'); }
 }
 function profileView(u: User, gate: boolean): string {
-  if (!mustProfile(u)) return backLink('Back', 'closeProfile()') + pageHead('My profile', esc(u.name)) + passwordCard() + notifCard();
+  if (!mustProfile(u)) return backLink('Back', 'closeProfile()') + pageHead('My profile', esc(u.name)) + testCard(u) + passwordCard() + notifCard();
   const p = profileOf(u.role, u.name); const h = (u.role === 'teacher' && SEED.profileHints[u.name]) || {};
   if (!PF_SELFIE) PF_SELFIE = p?.selfie || '';
   const field = (id: string, label: string, val: string, extra: string) =>

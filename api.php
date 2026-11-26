@@ -42,6 +42,8 @@ const ROLES = ['teacher', 'mod', 'ceo', 'ops', 'hr'];
 const LEADERS = ['Parth', 'Manish', 'Sajesh', 'Yash'];
 const BACKUP_BY = ['Parth']; // who may download the full backup (CONFIG.leaders: backup: true)
 const KEEP_DAYS = 30;
+// Test sign-ins for trying each role (CONFIG in src/config.ts adds the matching staff and test school).
+const TEST_ACCOUNTS = ['teacher' => 'test teacher', 'mod' => 'test coordinator', 'ops' => 'test operations'];
 
 function out(int $code, $body): void { http_response_code($code); echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
 function body(): array { $j = json_decode(file_get_contents('php://input') ?: '', true); return is_array($j) ? $j : []; }
@@ -103,6 +105,7 @@ function pwOk(string $key, string $name, string $pw): bool {
 // Only real people may sign in: the staff shipped in dist/seed.js, people added in the app, leadership, Operations, HR.
 function known(string $role, string $name): bool {
   global $DATA; $n = mb_strtolower($name); $low = fn(array $xs) => array_map('mb_strtolower', $xs);
+  if ((TEST_ACCOUNTS[$role] ?? '') === $n) return true;
   if ($role === 'ops') return $n === 'operations';
   if ($role === 'hr') return $n === 'hr';
   if ($role === 'ceo') return in_array($n, $low(LEADERS), true);

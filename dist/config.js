@@ -12,7 +12,7 @@ const CONFIG = {
         { name: 'Parth', title: 'CEO', top: true, full: true, profiles: true, backup: true },
         { name: 'Manish', title: 'Head, Teacher Network', top: true, full: true },
         // Outsight team: Parth's full view, but no approvals or decisions.
-        { name: 'Sajesh', title: 'Outsight team', top: false, full: true, profiles: true },
+        { name: 'Sajesh', title: 'Outsight team', top: false, full: true, profiles: true, tester: true },
         { name: 'Yash', title: 'Outsight team', top: false, full: true, profiles: true },
     ],
     // Live project kits — from Robobox_Kits.xlsx, sheet 'ROBOBOX KIT'. [component, standard kit qty]
@@ -168,3 +168,8 @@ const CONFIG = {
     leaveTypes: ['Casual', 'Sick', 'Earned', 'Unpaid'],
     eventTypes: ['Exhibition', 'PTA meeting', 'Exams', 'Annual day', 'Sports day', 'School holiday', 'Workshop', 'Other'],
 };
+// Test accounts (keep in step with TEST_ACCOUNTS in api.php). Sajesh signs in as each to see what that role sees.
+// They get their own school, so no real coordinator's schools or teachers move. Password = the name, as for everyone.
+SEED.moderators.push('Test Coordinator');
+SEED.schools.push({ id: 'test', name: 'ROBOBOX TEST SCHOOL', mod: 'Test Coordinator', mapLink: '', locNote: 'Test only — set the location from the Test Coordinator sign-in.', lat: null, lng: null, teachers: ['Test Teacher'] });
+SEED.teachers.push({ name: 'Test Teacher', mod: 'Test Coordinator', schools: ['test'] });

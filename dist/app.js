@@ -587,6 +587,7 @@ function people() {
         ...STORE.get('moderators').map((m) => ({ role: 'mod', name: m, label: 'Coordinator', detail: plural(schoolsOfMod(m).length, 'school') })),
         ...CONFIG.leaders.map((l) => ({ role: 'ceo', name: l.name, label: l.title, detail: 'Leadership' })),
         { role: 'ops', name: 'Operations', label: 'Operations team', detail: 'Component requests' },
+        { role: 'ops', name: 'Test Operations', label: 'Operations team', detail: 'Test account' },
         { role: 'hr', name: 'HR', label: 'Human resources', detail: 'Updates and handbook' },
     ];
 }
@@ -672,6 +673,26 @@ async function pwOk(p, pw) {
     if (!rec)
         return pw.trim().toLowerCase() === p.name.toLowerCase(); // default: their name, any case
     return rec.hash === await pwHash(rec.key, pw);
+}
+// Sajesh: sign in as a test teacher, coordinator or operations account to see that role. Sign out to come back.
+const TESTS = [['teacher', 'Test Teacher', 'Teacher'], ['mod', 'Test Coordinator', 'Coordinator'], ['ops', 'Test Operations', 'Operations']];
+function testCard(u) {
+    var _a;
+    if (!((_a = leaderOf(u.name)) === null || _a === void 0 ? void 0 : _a.tester))
+        return '';
+    return `<section class="card"><h3 class="card-title">Try another role</h3>
+    <p class="hint">Test accounts with their own test school — nothing real is changed. Sign out to come back as yourself.</p>
+    <div class="btn-row">${TESTS.map(([r, n, l]) => `<button class="btn ghost" onclick="tryAs('${r}','${n}')">${l}</button>`).join('')}</div></section>`;
+}
+function tryAs(role, name) {
+    const p = people().find((x) => x.role === role && x.name === name);
+    if (!p)
+        return;
+    logout();
+    LG.pick = p;
+    $('lgName').value = name;
+    $('lgPw').value = name.toLowerCase();
+    void lgSubmit(new Event('submit'));
 }
 async function lgSubmit(e) {
     e.preventDefault();
@@ -1654,7 +1675,7 @@ async function pickSelfie(input) {
 }
 function profileView(u, gate) {
     if (!mustProfile(u))
-        return backLink('Back', 'closeProfile()') + pageHead('My profile', esc(u.name)) + passwordCard() + notifCard();
+        return backLink('Back', 'closeProfile()') + pageHead('My profile', esc(u.name)) + testCard(u) + passwordCard() + notifCard();
     const p = profileOf(u.role, u.name);
     const h = (u.role === 'teacher' && SEED.profileHints[u.name]) || {};
     if (!PF_SELFIE)
