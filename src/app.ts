@@ -460,10 +460,10 @@ function render(): void {
       <button class="user-chip" onclick="openProfile()" ${gate ? 'disabled' : ''} aria-label="My profile — ${esc(u.name)}, ${esc(roleLabel)}">${face(u.role, u.name, 'avatar sm')}<span class="who"><b>${esc(u.name)}</b><small>${esc(roleLabel)}</small></span></button>
       <button class="icon-btn" onclick="logout()" aria-label="Sign out" title="Sign out">${ic('logout')}</button>
     </header>
-    <main class="wrap" id="main">${gate || PROF ? profileView(u, gate) : installCard() + VIEWS[u.role + ':' + active](u)}</main>
+    ${testBar(u)}<main class="wrap" id="main">${gate || PROF ? profileView(u, gate) : installCard() + VIEWS[u.role + ':' + active](u)}</main>
     ${gate ? '' : `<nav class="tabbar" aria-label="Main">${tabs.map((t) => `<button class="tab${t.id === active ? ' on' : ''}${t.short ? ' s-' + t.at : ''}" ${t.short ? `aria-label="${t.label}"` : ''} ${t.id === active ? 'aria-current="page"' : ''} onclick="go('${t.id}')">${ic(t.icon, 22)}<span class="lbl">${t.label}</span>${t.short ? `<span class="lbl-s" aria-hidden="true">${t.short}</span>` : ''}${dot(t)}</button>`).join('')}</nav>`}`;
 }
-function logout(): void { pushOff(SESSION.get()?.token); SESSION.clear(); ASG = false; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); (Object.keys(TAB) as Role[]).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LW = 0; LPD = {}; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t) t.innerHTML = ''; render(); }
+function logout(): void { pushOff(SESSION.get()?.token); SESSION.clear(); try { localStorage.removeItem('robobox_tester'); } catch (e) { /* ignore */ } ASG = false; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); (Object.keys(TAB) as Role[]).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LW = 0; LPD = {}; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t) t.innerHTML = ''; render(); }
 
 /* ================= LOGIN ================= */
 /* ================= SIGN IN: name (with suggestions) + password ================= */
@@ -545,9 +545,22 @@ function testCard(u: User): string {
     <p class="hint">Test accounts with their own test school — nothing real is changed. Sign out to come back as yourself.</p>
     <div class="btn-row">${TESTS.map(([r, n, l]) => `<button class="btn ghost" onclick="tryAs('${r}','${n}')">${l}</button>`).join('')}</div></section>`;
 }
+// While Sajesh is inside a test account, his own session is kept here so he can hop between test accounts and back.
+const TESTER_KEY = 'robobox_tester';
+function testBar(u: User): string {
+  const s = lsGet(TESTER_KEY); if (!s) return '';
+  let back = 'me'; try { back = (JSON.parse(s) as User).name; } catch (e) { /* ignore */ }
+  return `<div class="test-bar" role="region" aria-label="Test accounts"><b>Test mode</b>${TESTS.filter(([r, n]) => !(u.role === r && u.name === n)).map(([r, n, l]) => `<button class="chip sm" onclick="tryAs('${r}','${n}')">${l}</button>`).join('')}<button class="chip sm on" onclick="backToTester()">Back to ${esc(back)}</button></div>`;
+}
 function tryAs(role: string, name: string): void {
   const p = people().find((x) => x.role === role && x.name === name); if (!p) return;
-  logout(); LG.pick = p; $('lgName').value = name; $('lgPw').value = name.toLowerCase(); void lgSubmit(new Event('submit'));
+  const cur = SESSION.get(); const saved = lsGet(TESTER_KEY) || (cur && leaderOf(cur.name)?.tester ? JSON.stringify(cur) : '');
+  if (!saved) return;
+  logout(); lsSet(TESTER_KEY, saved); LG.pick = p; $('lgName').value = name; $('lgPw').value = name.toLowerCase(); void lgSubmit(new Event('submit'));
+}
+function backToTester(): void {
+  const s = lsGet(TESTER_KEY); logout(); if (!s) return;
+  const u = JSON.parse(s) as User; SESSION.set(u); STORE.setToken(u.token || ''); if (u.token) void STORE.sync(); void pushOn(false); render(); entered();
 }
 async function lgSubmit(e: Event): Promise<void> {
   e.preventDefault();
@@ -1526,7 +1539,7 @@ function mTeachers(u: User): string {
       ${away.map((l) => `<div class="row-item compact"><span class="avatar">${initials(l.teacher)}</span><span class="row-main"><b>${esc(l.teacher)}</b><small>${esc(l.type)} · ${fmtD(l.from)}${l.to !== l.from ? '–' + fmtD(l.to) : ''}</small></span><span class="row-end">${leaveCovers(l, today) ? badge('On leave today', 'amber') : badge('Upcoming', 'neutral')}</span></div>`).join('')}
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
-  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}Assign cover</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
+  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
     visitTargetCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
     `<div class="card list" id="tList">${ts.map((t) => {
       const rag = teacherRag(t.name); const lv = leaveOn(t.name);
@@ -1538,7 +1551,7 @@ function mTeachers(u: User): string {
 // Cover happening today that involves a coordinator's teachers or schools.
 function coverTodayCard(u: User, names: string[]): string {
   const xs = STORE.get('assignments').filter((x) => x.from <= todayStr() && todayStr() <= x.to && (x.teachers.some((n) => names.includes(n)) || STORE.school(x.school)?.mod === u.name));
-  return xs.length ? `<h2 class="section-title">Cover today</h2><div class="card list">${xs.map((x) => coverRow(x, false)).join('')}</div>` : '';
+  return xs.length ? `<h2 class="section-title">School changes today</h2><div class="card list">${xs.map((x) => coverRow(x, false)).join('')}</div>` : '';
 }
 // Performance block (KPIs + visit history with action plans). Coordinators and leadership only —
 // teachers never see scores.
@@ -1575,7 +1588,7 @@ function teacherDetail(u: User, name: string): string {
   return backLink(u.role === 'mod' ? 'My teachers' : SCH && SCH !== '*' ? schoolLabel(schoolName(SCH)) : 'All teachers', 'closeTeacher()') +
     pageHead(esc(name), esc(schoolsOfTeacher(t).map((s) => s.name).join(', ')) + (u.role === 'ceo' ? ` · Coordinator ${esc(t.mod)}` : '')) +
     (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
-    (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>Covering at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
+    (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
     perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + progressCard([name]) + planHistory(name) +
     (u.role === 'mod' || isTop(u) ? `<button class="btn ghost block" onclick="reportTeacher('${esc(name)}')">${ic('download', 18)}Download ${esc(name)}'s Excel — everything</button>` : '') +
     (u.role === 'mod' ? `<h2 class="section-title">Tasks</h2>
@@ -1840,7 +1853,7 @@ function cTeachers(u: User): string {
   if (CTS === 'profiles' && canSeeProfiles(u)) return pageHead('Teachers', 'Profiles of every teacher and coordinator, and upcoming birthdays.', `<button class="btn ghost sm" onclick="reportProfiles()">${ic('download', 16)}Profiles</button>`) + tabs + profilesAdmin();
   if (CTS === 'plans') return pageHead('Teachers', 'Weekly lesson plans and who has updated their progress.') + tabs + plansAdmin(u);
   return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.',
-    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}Assign cover</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
+    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
     tabs + searchBox('tTable', 'Search teacher or coordinator') +
     `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th>Coordinator</th><th class="num">Visits</th><th class="num">Score</th><th class="num">Growth</th><th>Status</th></tr></thead><tbody id="tTable">
     ${ts.map(({ t, rag }) => { const g = teacherGrowth(t.name); return `<tr tabindex="0" data-q="${esc((t.name + ' ' + t.mod).toLowerCase())}" onclick="openTeacher('${esc(t.name)}')" onkeydown="if(event.key==='Enter')openTeacher('${esc(t.name)}')">
@@ -2348,7 +2361,7 @@ function teacherMonthHtml(name: string, month: string): string {
     ${rpTable(['Module', 'Status', 'Sessions done'], mods.map((m) => [m.name, m.status, `${m.done} of ${m.sessions}`]), 'No modules scheduled this month.')}
     ${rpTable(['Date', 'Batch', 'Topic', 'Status', 'Reason'], ss.map((s) => [fmtD(s.date), s.p.grade, s.p.topic, s.st, s.reason]), 'No sessions this month.')}
     <h2>Coordinator visits</h2>${rpTable(['Date', 'Coordinator', 'School', 'Standards', 'Modules'], visits.map((f) => [fmtD(f.date), f.mod, schoolLabel(schoolName(f.school)), f.grade, f.module]), 'No visits this month.')}
-    ${covers.length ? `<h2>Cover at other schools</h2>${rpTable(['School', 'From', 'To', 'Reason'], covers.map((x) => [schoolLabel(schoolName(x.school)), fmtD(x.from), fmtD(x.to), x.reason]))}` : ''}
+    ${covers.length ? `<h2>School changes</h2>${rpTable(['School', 'From', 'To', 'Reason'], covers.map((x) => [schoolLabel(schoolName(x.school)), fmtD(x.from), fmtD(x.to), x.reason]))}` : ''}
     <h2>Leave</h2>${rpTable(['Type', 'From', 'To', 'Status'], leaves.map((l) => [l.type, fmtD(l.from), fmtD(l.to), l.status]), 'No leave this month.')}
     <h2>Component requests</h2>${rpTable(['Ref', 'Project', 'Status'], reqs.map((r) => [r.ref || '', kitLabel(r.project), reqStatus(r)]), 'No requests this month.')}
     <p class="rp-foot">Robobox Teacher Excellence · generated ${fmtLong(todayStr())}</p>`;
@@ -2408,7 +2421,7 @@ function teacherBook(names: string[], filename: string): void {
     STORE.get('tasks').filter((x) => x.teacher === n).forEach((x) => tasks.push([n, x.title, x.detail, x.due, x.by, x.status, (x.doneAt || '').slice(0, 10)]));
     STORE.get('assignments').filter((x) => x.teachers.includes(n)).forEach((x) => cover.push([n, schoolName(x.school), x.from, x.to, x.reason, x.by]));
   });
-  downloadBook(filename, [['Summary', summary], ['Lessons', lessons], ['Modules', modules], ['Attendance', att], ['Reviews', reviews], ['Leave', leave], ['Requests', reqs], ['Tasks', tasks], ['Cover', cover]]);
+  downloadBook(filename, [['Summary', summary], ['Lessons', lessons], ['Modules', modules], ['Attendance', att], ['Reviews', reviews], ['Leave', leave], ['Requests', reqs], ['Tasks', tasks], ['School changes', cover]]);
 }
 function reportTeacher(name: string): void { teacherBook([name], `robobox-${name.replace(/\W+/g, '-').toLowerCase()}-${todayStr()}.xlsx`); }
 
@@ -2448,14 +2461,14 @@ const coversOn = (name: string, date = todayStr()) => STORE.get('assignments').f
 function coverRow(x: Assignment, canDel: boolean): string {
   return `<div class="row-item wrap-end"><span class="row-ic">${ic('pin', 18)}</span><span class="row-main"><b>${esc(x.teachers.join(', '))} → ${esc(schoolLabel(schoolName(x.school)))}</b>
     <small>${fmtD(x.from)}${x.to !== x.from ? '–' + fmtD(x.to) : ''} · ${esc(x.reason)} · by ${esc(x.by)}</small></span>
-    <span class="row-end">${x.from <= todayStr() && todayStr() <= x.to ? badge('Today', 'blue') : ''}${canDel ? twoTap('as' + x.id, `delAssign('${x.id}')`, 'Remove cover') : ''}</span></div>`;
+    <span class="row-end">${x.from <= todayStr() && todayStr() <= x.to ? badge('Today', 'blue') : ''}${canDel ? twoTap('as' + x.id, `delAssign('${x.id}')`, 'Remove school change') : ''}</span></div>`;
 }
 function assignForm(u: User): string {
   const ts = (u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).slice().sort((a, b) => a.name.localeCompare(b.name));
   const mine = new Set(ts.map((t) => t.name)); const today = todayStr();
   const list = STORE.get('assignments').filter((x) => x.to >= today && (u.role !== 'mod' || x.teachers.some((n) => mine.has(n)) || STORE.school(x.school)?.mod === u.name)).sort((a, b) => a.from.localeCompare(b.from));
   return backLink(u.role === 'mod' ? 'My teachers' : 'Teachers', 'closeAssign()') +
-    pageHead('Assign cover', 'Send teachers to another school for some days. That school opens for their check-in on those days only.') +
+    pageHead('School change', 'Send teachers to another school for some days. That school opens for their check-in on those days only.') +
     `<section class="card">
       <span class="field-l">Teachers</span><div class="picks">${ts.map((t) => pick('asT', t.name, t.name)).join('')}</div><p class="err" id="asTErr" role="alert"></p>
       <label class="field-l" for="asSchool">School they go to</label><select id="asSchool">${STORE.get('schools').slice().sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<option value="${s.id}">${esc(schoolLabel(s.name))}</option>`).join('')}</select>
@@ -2464,7 +2477,7 @@ function assignForm(u: User): string {
       <p class="err" id="asReasonErr" role="alert"></p>
       <button class="btn block" onclick="saveAssign()">${ic('send', 18)}Assign</button></section>
     <h2 class="section-title">Current and upcoming</h2>
-    <div class="card list">${list.length ? list.map((x) => coverRow(x, isTop(u) || x.by === u.name)).join('') : empty('pin', 'No cover assigned', 'Assignments appear here and on the teacher’s home screen.')}</div>`;
+    <div class="card list">${list.length ? list.map((x) => coverRow(x, isTop(u) || x.by === u.name)).join('') : empty('pin', 'No school changes', 'Assignments appear here and on the teacher’s home screen.')}</div>`;
 }
 function saveAssign(): void {
   const u = SESSION.get()!; if (!canAssign(u)) return;
@@ -2476,10 +2489,10 @@ function saveAssign(): void {
   STORE.add('assignments', { teachers, school, from, to, reason, by: u.name, at: new Date().toISOString() });
   const sn = schoolLabel(schoolName(school)); const when = `${fmtD(from)}${to !== from ? '–' + fmtD(to) : ''}`;
   notify(teachers.map((n) => 'teacher:' + n), `You're at ${sn} · ${when}`, `${reason} — check in there on these days.`);
-  notify([...teachers.map(modKey), 'mod:' + (STORE.school(school)?.mod || '')], `Cover: ${teachers.join(', ')} → ${sn}`, `${when} · ${reason}`);
+  notify([...teachers.map(modKey), 'mod:' + (STORE.school(school)?.mod || '')], `School change: ${teachers.join(', ')} → ${sn}`, `${when} · ${reason}`);
   flash('ok', `${teachers.join(', ')} assigned to ${sn} · ${when}.`); render();
 }
-function delAssign(id: string): void { STORE.remove('assignments', id); PENDING_DEL = ''; flash('ok', 'Cover removed.'); render(); }
+function delAssign(id: string): void { STORE.remove('assignments', id); PENDING_DEL = ''; flash('ok', 'School change removed.'); render(); }
 
 /* ================= views ================= */
 // Keyed by role:tab. A tab only renders if tabsFor(u) offers it, so permission-gated
