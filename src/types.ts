@@ -11,7 +11,7 @@ interface SeedData { moderators: string[]; schools: School[]; teachers: Teacher[
 
 interface User { role: Role; name: string; mod?: string; token?: string; } // token: signed by api.php on the hosted site
 
-interface Attendance { id?: string; teacher: string; date: string; inTime: string; inSchool: string; inLate: number; inDist: number; outTime?: string; outSchool?: string; outDist?: number; }
+interface Attendance { id?: string; teacher: string; date: string; inTime: string; inSchool: string; inLate: number; inDist: number; outTime?: string; outSchool?: string; outDist?: number; outEarly?: number; }
 interface Feedback {
   id?: string; mod: string; teacher: string; school: string; date: string;
   grade: string; module: string; students: number;
@@ -50,6 +50,9 @@ interface Member { id?: string; role: 'teacher' | 'mod'; name: string; schools: 
 interface VisitReason { id?: string; mod: string; month: string; done: number; target: number; reason: string; at: string; }
 // A coordinator arriving at a school: geofenced, it records the date and time she reached it. Reviews open only after it.
 interface ModCheckin { id?: string; mod: string; school: string; date: string; at: string; dist: number; }
+// A teacher's weekly in/out times (key = weekday 1–6, Mon–Sat), sent from a month on; approved by their coordinator.
+interface TimeSlot { school: string; in: string; out: string; }
+interface Timing { id?: string; teacher: string; month: string; days: Record<string, TimeSlot>; status: 'Pending' | 'Approved' | 'Rejected'; at: string; decidedBy?: string; decidedAt?: string; }
 interface Password { id?: string; key: string; hash: string; }
 interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done' | 'Not visited'; reason?: string; reasonAt?: string; }
 // Cover: teachers sent to another school for some days. That school unlocks for their check-in on those days.
@@ -61,7 +64,7 @@ interface Collections {
   attendance: Attendance[]; feedback: Feedback[]; leaves: Leave[];
   requests: Requisition[]; tasks: Task[]; materials: Material[]; plans: VisitPlan[];
   notices: Notice[]; holidays: Holiday[]; events: SchoolEvent[];
-  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[];
+  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[];
 }
 
 interface Kit { id: string; name: string; items: [string, number | string][]; } // [component, standard kit qty]

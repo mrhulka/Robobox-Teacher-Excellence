@@ -791,3 +791,13 @@ body:has(.login){background:var(--bg)}
 .test-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 16px 0;padding:8px 12px;border-radius:16px;background:var(--brand-soft);font-size:13px}
 .test-bar b{margin-right:4px}
 @media(min-width:720px){.test-bar{max-width:1080px;margin:8px auto 0}}
+
+/* ---- school timings (teacher profile + coordinator approval) ---- */
+.tm-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.tm-row{display:grid;grid-template-columns:1fr;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.tm-times{display:flex;align-items:center;gap:8px}
+.tm-times input{flex:1;min-width:0}
+@media(min-width:520px){.tm-row{grid-template-columns:110px 1fr 1.2fr;align-items:center}}
+.tm-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;font-size:13.5px;margin:6px 0 10px}
+.tm-sum span{display:flex;gap:8px}
+.tm-sum b{width:34px;flex:none}

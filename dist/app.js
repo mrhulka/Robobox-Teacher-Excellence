@@ -413,13 +413,8 @@ function coordScore(mod) {
 /* ---------- attendance ---------- */
 function teacherAtt(name) { return STORE.get('attendance').filter((a) => a.teacher.toLowerCase() === name.toLowerCase()).sort((a, b) => b.date.localeCompare(a.date)); }
 function openPunch(name) { return teacherAtt(name).find((a) => a.date === todayStr() && !a.outTime); }
-function lateMins(iso) {
-    const [h, m] = CONFIG.expectedStart.split(':').map(Number);
-    const t = new Date(iso);
-    const exp = new Date(t);
-    exp.setHours(h, m, 0, 0);
-    return Math.max(0, Math.round((t.getTime() - exp.getTime()) / 60000));
-}
+// Minutes late against the teacher's approved timing for that day (CONFIG.expectedStart until one is approved).
+function lateMins(iso, name) { const exp = expectedIn(name, isoLocal(new Date(iso))); return exp ? Math.max(0, minsAfter(iso, exp)) : 0; }
 function avgOf(recs) { return recs.length ? Math.round(recs.reduce((s, a) => s + (a.inLate || 0), 0) / recs.length) : 0; }
 function avgLate(name) { return avgOf(teacherAtt(name).filter((a) => a.inTime)); }
 // Average login delay over a window: rolling 7 days ('week') or current calendar month ('month').
@@ -870,7 +865,7 @@ async function punch(kind) {
         }
         if (kind === 'in') {
             const now = new Date().toISOString();
-            const lm = lateMins(now);
+            const lm = lateMins(now, u.name);
             STORE.add('attendance', { teacher: u.name, date: todayStr(), inTime: now, inSchool: school.id, inLate: lm, inDist: Math.round(g.dist) });
             flash('ok', `Checked in at ${school.name}${lm ? ` · ${lm} min late` : ' · on time'}.`);
         }
@@ -880,7 +875,8 @@ async function punch(kind) {
                 flash('err', 'No open check-in to close.');
                 return;
             }
-            STORE.update('attendance', open.id, { outTime: new Date().toISOString(), outSchool: school.id, outDist: Math.round(g.dist) });
+            const outT = new Date().toISOString();
+            STORE.update('attendance', open.id, { outTime: outT, outSchool: school.id, outDist: Math.round(g.dist), outEarly: earlyMins(u.name, outT) });
             flash('ok', `Checked out at ${school.name}.`);
         }
         render();
@@ -902,7 +898,7 @@ function tHome(u) {
     // Workdays so far this month — the attendance ring's whole.
     let workdays = 0;
     for (let d = todayStr().slice(0, 8) + '01'; d <= todayStr(); d = addDays(d, 1))
-        if (CONFIG.workDays.includes(parseD(d).getDay()))
+        if (worksOn(u.name, d))
             workdays++;
     return `<p class="eyebrow">${esc(fmtLong(todayStr()).toUpperCase())}</p>` + pageHead(`Hi, ${esc(cap(u.name.split(' ')[0].toLowerCase()))}`) +
         (unreadUpdates(u) ? `<button class="notice brand as-btn" onclick="openOfficial()">${ic('megaphone', 18)}<span><b>${plural(unreadUpdates(u), 'new update')}</b> from Robobox — tap to read</span></button>` : '') +
@@ -913,7 +909,7 @@ function tHome(u) {
         `<section class="card checkin hero">
       <div class="checkin-status${open ? ' in' : ''}"><span class="status-dot" aria-hidden="true"></span><div>
         <b>${open ? 'Checked in' : 'Not checked in'}</b>
-        <small>${open ? `${esc(schoolName(open.inSchool))} · since ${fmtT(open.inTime)}${open.inLate ? ` · ${open.inLate} min late` : ' · on time'}` : `Reporting time ${CONFIG.expectedStart} · within ${CONFIG.geofenceMeters} m of school`}</small>
+        <small>${open ? `${esc(schoolName(open.inSchool))} · since ${fmtT(open.inTime)}${open.inLate ? ` · ${open.inLate} min late` : ' · on time'}` : `${slotFor(u.name, todayStr()) ? 'Today: ' + esc(slotText(slotFor(u.name, todayStr()))) : expectedIn(u.name, todayStr()) ? 'Reporting time ' + expectedIn(u.name, todayStr()) : 'No class today'} · within ${CONFIG.geofenceMeters} m of school`}</small>
       </div></div>
       <label class="field-l" for="punchSchool">School</label>
       <select id="punchSchool" onchange="drawFence();locateMe(false)">${schools.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
@@ -950,13 +946,13 @@ function dayState(name, iso, first) {
         return 'holiday';
     if (leaveOn(name, iso))
         return 'leave';
-    if (!CONFIG.workDays.includes(parseD(iso).getDay()))
+    if (!worksOn(name, iso))
         return 'off';
     // ponytail: absences count only from the teacher's first check-in in the app (not before rollout), never for today.
     return first && iso >= first && iso < todayStr() ? 'absent' : 'none';
 }
 function tAttendance(u) {
-    return pageHead('Attendance', `Reporting time ${CONFIG.expectedStart} · check in within ${CONFIG.geofenceMeters} m of school.`) +
+    return pageHead('Attendance', `Late is measured against your approved school timings (My profile). Check in within ${CONFIG.geofenceMeters} m of school.`) +
         segTabs('Attendance', ATS, 'setAts', [['status', 'My attendance', 'calendar'], ['leave', 'Leave', 'calx']]) +
         (ATS === 'leave' ? leaveSection(u) : attStatus(u));
 }
@@ -997,7 +993,7 @@ function attStatus(u) {
     </div>
     <h2 class="section-title">Check-ins</h2>
     <div class="card flush">${monthRecs.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Delay</th><th>School</th></tr></thead><tbody>
-      ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}</td><td class="num">${a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
+      ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}${a.outEarly ? `<br><small>${a.outEarly} min early</small>` : ''}</td><td class="num">${a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
         <td>${esc(schoolName(a.inSchool))}${a.outSchool && a.outSchool !== a.inSchool ? ' → ' + esc(schoolName(a.outSchool)) : ''}</td></tr>`).join('')}</tbody></table></div>`
         : empty('clock', 'No check-ins this month', 'Check in from Home when you reach school.')}</div>
     ${missCard(u.name, prefix, true)}${reportCard(u)}`;
@@ -1732,7 +1728,7 @@ function profileView(u, gate) {
       ${field('pfLoc', 'Location', (p === null || p === void 0 ? void 0 : p.location) || h.location || '', 'autocomplete="address-level2" placeholder="Area, city — e.g. Dombivli, Thane"')}
       <button class="btn block" onclick="saveProfile()">${ic('check', 18)}${gate ? 'Save and continue' : 'Save profile'}</button>
       ${p ? `<p class="hint">Last updated ${fmtD(p.updatedAt.slice(0, 10))}.</p>` : ''}
-    </section>${gate ? '' : passwordCard() + notifCard()}`;
+    </section>${gate ? '' : (u.role === 'teacher' ? timingCard(u) : '') + passwordCard() + notifCard()}`;
 }
 function saveProfile() {
     const u = SESSION.get();
@@ -2056,7 +2052,7 @@ function mTeachers(u) {
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
     return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
-        visitTargetCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
+        visitTargetCard(u) + timingsCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
         `<div class="card list" id="tList">${ts.map((t) => {
             const rag = teacherRag(t.name);
             const lv = leaveOn(t.name);
@@ -2112,7 +2108,7 @@ function teacherDetail(u, name) {
         pageHead(esc(name), esc(schoolsOfTeacher(t).map((s) => s.name).join(', ')) + (u.role === 'ceo' ? ` · Coordinator ${esc(t.mod)}` : '')) +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
-        perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + progressCard([name]) + planHistory(name) +
+        perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + timingNow(name) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + progressCard([name]) + planHistory(name) +
         (u.role === 'mod' || isTop(u) ? `<button class="btn ghost block" onclick="reportTeacher('${esc(name)}')">${ic('download', 18)}Download ${esc(name)}'s Excel — everything</button>` : '') +
         (u.role === 'mod' ? `<h2 class="section-title">Tasks</h2>
       <section class="card"><label class="field-l" for="tkTitle">Assign a task</label><input id="tkTitle" placeholder="e.g. Submit Module 3 lesson plan">
@@ -2746,7 +2742,7 @@ function reportSchools() {
         const pf = profileOf('teacher', n);
         tRows.push([t.schools.map((id) => schoolName(id)).join(', '), t.mod, n, (pf === null || pf === void 0 ? void 0 : pf.fullName) || '', (t.grades || []).join(', '), (pf === null || pf === void 0 ? void 0 : pf.education) || '', (pf === null || pf === void 0 ? void 0 : pf.location) || '',
             tot, p.done, p.partly, p.not, p.pending, tot ? Math.round((100 * p.done) / tot) : '', r.avg != null ? r.avg.toFixed(2) : '', r.key === 'none' ? 'Unrated' : r.key, g != null ? g.toFixed(2) : '', r.visits,
-            CONFIG.expectedStart, avgIn(n), avgLate(n), avgLateWindow(n, 'month'), teacherAtt(n).filter((a) => a.inTime && a.date.startsWith(month)).length, leaveDays(n),
+            expectedIn(n, today) || 'No class today', avgIn(n), avgLate(n), avgLateWindow(n, 'month'), teacherAtt(n).filter((a) => a.inTime && a.date.startsWith(month)).length, leaveDays(n),
             STORE.get('requests').filter((q) => q.teacher === n && reqStatus(q) !== 'Fulfilled').length]);
     }));
     const cRows = [['Coordinator', 'Schools', 'Teachers', 'Coordinator score', 'Schools visited this month', 'Visit target', 'Visits this month', 'Visits planned this month', `Visited in ${monthName(pm)}`, `Reason (${monthName(pm)})`]];
@@ -2985,7 +2981,7 @@ function misses(name, from, to) {
     }
     return out;
 }
-const workingToday = (name) => CONFIG.workDays.includes(parseD(todayStr()).getDay()) && !STORE.get('holidays').some((h) => h.date === todayStr()) && !leaveOn(name);
+const workingToday = (name) => worksOn(name, todayStr()) && !STORE.get('holidays').some((h) => h.date === todayStr()) && !leaveOn(name);
 const notInToday = (names) => names.filter((n) => workingToday(n) && !teacherAtt(n).some((a) => a.date === todayStr() && a.inTime));
 function lastWorkday() { let d = addDays(todayStr(), -1); for (let i = 0; i < 10 && (!CONFIG.workDays.includes(parseD(d).getDay()) || STORE.get('holidays').some((h) => h.date === d)); i++)
     d = addDays(d, -1); return d; }
@@ -3138,14 +3134,14 @@ function teacherBook(names, filename) {
             'Visits', 'Avg score', 'Latest RAG', 'Growth', 'Avg delay (min)', `Present (${monthName(month)})`, `No sign-in (${monthName(month)})`, `No sign-out (${monthName(month)})`, 'Open requests']];
     const lessons = [['Teacher', 'Date', 'Week', 'Batch', 'Topic (module)', 'Activity', 'Status', 'Reason', 'Updated at']];
     const modules = [['Teacher', 'Module', 'Sessions to date', 'Done', 'Status']];
-    const att = [['Teacher', 'Date', 'Day', 'Status', 'In', 'Out', 'Delay (min)', 'School in', 'School out', 'Distance in (m)']];
+    const att = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Late (min)', 'Left early (min)', 'School in', 'School out', 'Distance in (m)']];
     const reviews = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Modules', 'Students', 'Score', 'RAG', 'Independent?', 'Improvement area', 'Action', 'Observation', 'Action plan', 'Next visit', ...qids, ...CONFIG.critical.map((c) => c[0])]];
     const leave = [['Teacher', 'Type', 'From', 'To', 'Reason', 'Status', 'Decided by']];
     const reqs = [['Teacher', 'Ref', 'Placed', 'School', 'Project', 'Components', 'Status', 'Special case', 'Special reason', 'Decided by', 'Expected', 'Fulfilled']];
     const tasks = [['Teacher', 'Task', 'Detail', 'Due', 'From', 'Status', 'Done at']];
     const cover = [['Teacher', 'School', 'From', 'To', 'Reason', 'Assigned by']];
     names.forEach((n) => {
-        var _a;
+        var _a, _b;
         const t = STORE.teacher(n);
         if (!t)
             return;
@@ -3170,9 +3166,9 @@ function teacherBook(names, filename) {
                 if (st === 'off' && !day.length)
                     continue;
                 if (day.length)
-                    day.forEach((x) => att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.inLate, schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]));
+                    day.forEach((x) => { var _a, _b; return att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), ((_a = slotFor(n, d)) === null || _a === void 0 ? void 0 : _a.out) || '', fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.inLate, (_b = x.outEarly) !== null && _b !== void 0 ? _b : '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]); });
                 else
-                    att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), '', '', '', '', '', '']);
+                    att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), expectedIn(n, d), ((_b = slotFor(n, d)) === null || _b === void 0 ? void 0 : _b.out) || '', '', '', '', '', '', '', '']);
             }
         teacherFeedback(n).slice().reverse().forEach((f) => reviews.push([n, f.date, f.mod, schoolName(f.school), f.grade, f.module, f.students, f.score != null ? f.score.toFixed(2) : '', f.rag,
             f.judgement.independence, f.judgement.improvement, f.judgement.action, f.note, f.actionPlan || '', f.nextVisit || '', ...qids.map((q) => { var _a; return (_a = f.ratings[q]) !== null && _a !== void 0 ? _a : ''; }), ...CONFIG.critical.map((c) => f.critical[c[0]] || '')]));
@@ -3274,6 +3270,95 @@ function saveAssign() {
     render();
 }
 function delAssign(id) { STORE.remove('assignments', id); PENDING_DEL = ''; flash('ok', 'School change removed.'); render(); }
+/* ================= school timings: a teacher's Mon–Sat in/out times, approved by their coordinator ================= */
+// An approved timing applies from its month onward, until a later month's timing is approved.
+// Before any is approved: CONFIG.expectedStart on CONFIG.workDays. A day left blank = no class that day.
+const WEEK = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday']];
+const timingFor = (name, iso) => STORE.get('timings').filter((t) => t.teacher === name && t.status === 'Approved' && t.month <= iso.slice(0, 7))
+    .sort((a, b) => b.month.localeCompare(a.month) || (b.decidedAt || '').localeCompare(a.decidedAt || ''))[0];
+const slotFor = (name, iso) => { var _a; return (_a = timingFor(name, iso)) === null || _a === void 0 ? void 0 : _a.days[String(parseD(iso).getDay())]; };
+function worksOn(name, iso) { var _a; const t = timingFor(name, iso); return t ? !!((_a = t.days[String(parseD(iso).getDay())]) === null || _a === void 0 ? void 0 : _a.in) : CONFIG.workDays.includes(parseD(iso).getDay()); }
+const expectedIn = (name, iso) => { var _a; return timingFor(name, iso) ? ((_a = slotFor(name, iso)) === null || _a === void 0 ? void 0 : _a.in) || '' : CONFIG.expectedStart; };
+const minsAfter = (iso, hhmm) => { const [h, m] = hhmm.split(':').map(Number); const t = new Date(iso); const e = new Date(t); e.setHours(h, m, 0, 0); return Math.round((t.getTime() - e.getTime()) / 60000); };
+const earlyMins = (name, iso) => { var _a; const out = (_a = slotFor(name, iso.slice(0, 10))) === null || _a === void 0 ? void 0 : _a.out; return out ? Math.max(0, -minsAfter(iso, out)) : 0; };
+const slotText = (s) => s && s.in ? `${schoolLabel(schoolName(s.school))} ${s.in}–${s.out}` : 'No class';
+let TMM = ''; // month shown in the teacher's timing form
+function setTMM(m) { TMM = m; render(); }
+function timingCard(u) {
+    const t = STORE.teacher(u.name);
+    if (!t)
+        return '';
+    const month = TMM || todayStr().slice(0, 7);
+    const own = STORE.get('timings').filter((x) => x.teacher === u.name && x.month === month).sort((a, b) => b.at.localeCompare(a.at))[0];
+    const base = own || timingFor(u.name, month + '-28');
+    const schools = schoolsOfTeacher(t);
+    const status = own ? (own.status === 'Approved' ? badge(`Approved by ${own.decidedBy}`, 'green') : own.status === 'Pending' ? badge(`Awaiting ${t.mod}`, 'amber') : badge('Not approved — change and send again', 'red')) : '';
+    return `<section class="card" id="tmCard"><div class="card-head"><h3 class="card-title" style="margin:0">My school timings</h3>${status}</div>
+    <p class="hint">Your in and out time for each day. Late and early-leaving are measured against these once ${esc(t.mod)} approves them. They stay until you send new ones.</p>
+    <label class="field-l" for="tmMonth">From month</label><input id="tmMonth" type="month" value="${month}" min="${todayStr().slice(0, 7)}" onchange="setTMM(this.value)">
+    <div class="tm-list">${WEEK.map(([d, label]) => {
+        var _a;
+        const s = base === null || base === void 0 ? void 0 : base.days[String(d)];
+        return `<div class="tm-row"><b>${label}</b>
+        ${schools.length > 1 ? `<select id="tmS${d}" aria-label="${label} school">${schools.map((x) => `<option value="${x.id}"${(s === null || s === void 0 ? void 0 : s.school) === x.id ? ' selected' : ''}>${esc(schoolLabel(x.name))}</option>`).join('')}</select>` : `<input type="hidden" id="tmS${d}" value="${((_a = schools[0]) === null || _a === void 0 ? void 0 : _a.id) || ''}">`}
+        <span class="tm-times"><input type="time" id="tmI${d}" value="${(s === null || s === void 0 ? void 0 : s.in) || ''}" aria-label="${label} in time"><span aria-hidden="true">–</span><input type="time" id="tmO${d}" value="${(s === null || s === void 0 ? void 0 : s.out) || ''}" aria-label="${label} out time"></span></div>`;
+    }).join('')}</div>
+    <p class="hint">Leave both times empty on a day you have no class.</p><p class="err" id="tmErr" role="alert"></p>
+    <button class="btn block" onclick="saveTiming()">${ic('send', 18)}Send to ${esc(t.mod)} for approval</button></section>`;
+}
+function saveTiming() {
+    const u = SESSION.get();
+    const t = STORE.teacher(u.name);
+    const month = $('tmMonth').value || todayStr().slice(0, 7);
+    const days = {};
+    let bad = '';
+    WEEK.forEach(([d, label]) => {
+        const i = $('tmI' + d).value, o = $('tmO' + d).value;
+        if (!i && !o)
+            return;
+        if (!i || !o)
+            bad = bad || `${label}: add both the in and the out time.`;
+        else if (o <= i)
+            bad = bad || `${label}: the out time must be after the in time.`;
+        days[String(d)] = { school: $('tmS' + d).value, in: i, out: o };
+    });
+    if (!bad && !Object.keys(days).length)
+        bad = 'Add the times for at least one day.';
+    setErr('tmErr', bad);
+    if (bad)
+        return;
+    // One live submission per month: a new one replaces an earlier pending or rejected one.
+    STORE.get('timings').filter((x) => x.teacher === u.name && x.month === month && x.status !== 'Approved').forEach((x) => STORE.remove('timings', x.id));
+    STORE.add('timings', { teacher: u.name, month, days, status: 'Pending', at: new Date().toISOString() });
+    notify([modKey(u.name)], `School timings · ${u.name}`, `From ${monthName(month)} — waiting for your approval`);
+    flash('ok', `Sent to ${t.mod} for approval.`);
+    render();
+}
+const timingTable = (x) => `<div class="tm-sum">${WEEK.map(([d, l]) => `<span><b>${l.slice(0, 3)}</b>${esc(slotText(x.days[String(d)]))}</span>`).join('')}</div>`;
+// Coordinator: timings waiting for her approval.
+function timingsCard(u) {
+    const names = teachersOfMod(u.name).map((t) => t.name);
+    const xs = STORE.get('timings').filter((x) => x.status === 'Pending' && names.includes(x.teacher)).sort((a, b) => a.at.localeCompare(b.at));
+    return xs.length ? `<h2 class="section-title">School timings to approve · ${xs.length}</h2>${xs.map((x) => `<section class="card"><div class="card-head"><b>${esc(x.teacher)} · from ${monthName(x.month)}</b><span class="muted">${fmtD(x.at.slice(0, 10))}</span></div>
+    ${timingTable(x)}<div class="btn-row"><button class="btn" onclick="decideTiming('${x.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost" onclick="decideTiming('${x.id}',false)">${ic('x', 16)}Send back</button></div></section>`).join('')}` : '';
+}
+function decideTiming(id, ok) {
+    var _a;
+    const u = SESSION.get();
+    const x = STORE.get('timings').find((t) => t.id === id);
+    if (!x || ((_a = STORE.teacher(x.teacher)) === null || _a === void 0 ? void 0 : _a.mod) !== u.name)
+        return;
+    STORE.update('timings', id, { status: ok ? 'Approved' : 'Rejected', decidedBy: u.name, decidedAt: new Date().toISOString() });
+    notify(['teacher:' + x.teacher], ok ? 'School timings approved' : 'School timings sent back', `From ${monthName(x.month)} · ${u.name}`);
+    flash('ok', ok ? `${x.teacher}'s timings approved.` : `Sent back to ${x.teacher}.`);
+    render();
+}
+// Teacher page (coordinator, leadership): the timing in force now.
+function timingNow(name) {
+    const x = timingFor(name, todayStr());
+    const p = STORE.get('timings').some((t) => t.teacher === name && t.status === 'Pending');
+    return `<h2 class="section-title">School timings</h2><section class="card">${x ? `<p class="hint" style="margin-top:0">From ${monthName(x.month)} · approved by ${esc(x.decidedBy || '')}</p>${timingTable(x)}` : `<p class="hint">None approved yet — late is measured from ${CONFIG.expectedStart}.</p>`}${p ? `<p class="hint">${badge('New timings awaiting approval', 'amber')}</p>` : ''}</section>`;
+}
 /* ================= views ================= */
 // Keyed by role:tab. A tab only renders if tabsFor(u) offers it, so permission-gated
 // tabs (coords, leave) are unreachable for Outsight; the views also re-check.
