@@ -93,6 +93,8 @@ const DEMO = { on: (() => {
   } catch (e) { return true; }
 })() };
 const DEMO_POS = { lat: 19.0760, lng: 72.8777, acc: 5 };
+// Test accounts always stand 25 m from the school, so every check-in can be tried from anywhere.
+const simGPS = () => DEMO.on || TEST_NAMES.includes(SESSION.get()?.name || '');
 
 /* ---------- file storage (IndexedDB) for library uploads up to 20 MB ----------
    ponytail: per-device IndexedDB blob store — fine for the prototype; a real deployment
@@ -185,7 +187,7 @@ function haversine(a: LatLng, b: LatLng): number { // metres
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 function getPos(near?: School): Promise<{ lat: number; lng: number; acc: number }> {
-  if (DEMO.on) return Promise.resolve(near && near.lat != null ? { lat: near.lat + 25 / 111320, lng: near.lng!, acc: 8 } : { ...DEMO_POS });
+  if (simGPS()) return Promise.resolve(near && near.lat != null ? { lat: near.lat + 25 / 111320, lng: near.lng!, acc: 8 } : { ...DEMO_POS });
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej(new Error('Geolocation is not supported on this device.'));
     navigator.geolocation.getCurrentPosition(
@@ -197,10 +199,10 @@ function getPos(near?: School): Promise<{ lat: number; lng: number; acc: number 
 // One GPS read. If the school has no geofence yet, set it to the measured point
 // (on-site, one-time). Returns {ok,dist} or null if aborted.
 async function atSchool(school: School): Promise<{ ok: boolean; dist: number } | null> {
-  if (school.lat == null && SESSION.get()?.role === 'teacher' && !DEMO.on) throw new Error(`${school.name}'s location isn't set yet — ask your coordinator to set it from Google Maps.`);
+  if (school.lat == null && SESSION.get()?.role === 'teacher' && !simGPS()) throw new Error(`${school.name}'s location isn't set yet — ask your coordinator to set it from Google Maps.`);
   const pos = await getPos(school); HERE = pos; drawFence();
   if (school.lat == null) {
-    if (!DEMO.on && !confirm(`${school.name} has no geofence yet. Set it to your current location now?`)) return null;
+    if (!simGPS() && !confirm(`${school.name} has no geofence yet. Set it to your current location now?`)) return null;
     STORE.setSchoolLoc(school.id, pos.lat, pos.lng);
   }
   const dist = haversine(pos, { lat: school.lat as number, lng: school.lng as number });
@@ -535,11 +537,11 @@ async function pwOk(p: { role: Role; name: string }, pw: string): Promise<boolea
   return rec.hash === await pwHash(rec.key, pw);
 }
 // Sajesh: sign in as a test teacher, coordinator or operations account to see that role. Sign out to come back.
-const TESTS: [Role, string, string][] = [['teacher', 'Test Teacher', 'Teacher'], ['mod', 'Test Coordinator', 'Coordinator'], ['ops', 'Test Operations', 'Operations']];
+const TESTS: [Role, string, string][] = [['teacher', 'Test Teacher', 'Teacher'], ['teacher', 'Test Teacher 2', 'Teacher 2'], ['mod', 'Test Coordinator', 'Coordinator'], ['ops', 'Test Operations', 'Operations'], ['ceo', 'Test Leader', 'Leader (approves)']];
 function testCard(u: User): string {
   if (!leaderOf(u.name)?.tester) return '';
   return `<section class="card"><h3 class="card-title">Try another role</h3>
-    <p class="hint">Test accounts with their own test school — nothing real is changed. Sign out to come back as yourself.</p>
+    <p class="hint">Two test schools, two test teachers with a lesson schedule, a coordinator, Operations and a leader who can approve. Test accounts are always “at the school”, so check-ins work from anywhere. Operations and the leader see real requests and leave too — act only on test items.</p>
     <div class="btn-row">${TESTS.map(([r, n, l]) => `<button class="btn ghost" onclick="tryAs('${r}','${n}')">${l}</button>`).join('')}</div></section>`;
 }
 // While Sajesh is inside a test account, his own session is kept here so he can hop between test accounts and back.
@@ -1065,7 +1067,16 @@ function parsePlans(text: string): { plans: LessonPlan[]; errors: string[] } {
   return { plans, errors };
 }
 // Plans that apply to a teacher: their batch's sessions, plus any plan for everyone (no `teachers`).
-function plansFor(name: string): LessonPlan[] { const n = name.toLowerCase(); return STORE.get('lessons').filter((p) => !p.teachers || p.teachers.some((t) => t.toLowerCase() === n)); }
+function plansFor(name: string): LessonPlan[] { const n = name.toLowerCase(); const ps = STORE.get('lessons').filter((p) => !p.teachers || p.teachers.some((t) => t.toLowerCase() === n)); return TEST_NAMES.includes(name) ? ps.concat(testLessons()) : ps; }
+// Test teachers' schedule: two batches a week, four weeks back to twelve ahead, one module per four weeks.
+let TL: LessonPlan[] = [];
+function testLessons(): LessonPlan[] {
+  if (TL.length) return TL;
+  const w0 = weekOf(addDays(todayStr(), -28));
+  for (let i = 0; i < 16; i++) { const wk = addDays(w0, 7 * i); const mod = CONFIG.modules[Math.floor(i / 4) % CONFIG.modules.length];
+    ([['Grade 3', 0], ['Grade 4', 2]] as [string, number][]).forEach(([g, d]) => TL.push({ id: `test_${wk}_${g}`, week: wk, date: addDays(wk, d), grade: g, topic: mod, activity: `${mod} — session ${(i % 4) + 1}`, addedAt: addDays(wk, -7), teachers: ['Test Teacher', 'Test Teacher 2'] })); }
+  return TL;
+}
 function planUpdatesOf(name: string, wk: string): PlanUpdate[] { return STORE.get('planUpdates').filter((x) => x.teacher === name && x.week === wk); }
 // A week is tracked only if its plan was published before that week's Saturday — loading a past
 // week's plan later doesn't make everyone retroactively overdue.

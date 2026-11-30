@@ -170,6 +170,9 @@ const CONFIG = {
 };
 // Test accounts (keep in step with TEST_ACCOUNTS in api.php). Sajesh signs in as each to see what that role sees.
 // They get their own school, so no real coordinator's schools or teachers move. Password = the name, as for everyone.
+// Test accounts use simulated GPS (always "at the school"), and the test teachers get their own lesson schedule.
+const TEST_NAMES = ['Test Teacher', 'Test Teacher 2', 'Test Coordinator', 'Test Operations', 'Test Leader'];
+CONFIG.leaders.push({ name: 'Test Leader', title: 'Leadership (test)', top: true, full: true, profiles: true });
 SEED.moderators.push('Test Coordinator');
-SEED.schools.push({ id: 'test', name: 'ROBOBOX TEST SCHOOL', mod: 'Test Coordinator', mapLink: '', locNote: 'Test only — set the location from the Test Coordinator sign-in.', lat: null, lng: null, teachers: ['Test Teacher'] });
-SEED.teachers.push({ name: 'Test Teacher', mod: 'Test Coordinator', schools: ['test'] });
+SEED.schools.push({ id: 'test', name: 'ROBOBOX TEST SCHOOL', mod: 'Test Coordinator', mapLink: '', locNote: 'Test only', lat: 19.0760, lng: 72.8777, teachers: [] }, { id: 'test2', name: 'ROBOBOX TEST SCHOOL 2', mod: 'Test Coordinator', mapLink: '', locNote: 'Test only', lat: 19.0822, lng: 72.8851, teachers: [] });
+SEED.teachers.push({ name: 'Test Teacher', mod: 'Test Coordinator', schools: ['test'], grades: ['Grade 3', 'Grade 4'] }, { name: 'Test Teacher 2', mod: 'Test Coordinator', schools: ['test2', 'test'], grades: ['Grade 5'] });
