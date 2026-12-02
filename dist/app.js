@@ -3,6 +3,7 @@
 // Classic script (no import/export) so top-level functions are global and the inline
 // on* handlers in the generated HTML resolve to them — no framework, no bundler.
 // Depends on globals from the other scripts: SEED, CONFIG, STORE, and the types.ts interfaces.
+var _a;
 // Cast covers both container (.innerHTML) and input (.value) reads; the id is always present when used.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3531,6 +3532,33 @@ STORE.onSignedOut(() => { if (SESSION.get()) {
     logout();
     flash('warn', 'Please sign in again.');
 } });
+// Updates reach everyone: a phone can keep the app open in the background for days (home-screen apps resume
+// instead of reloading). So the app asks the server for index.html and compares app.js's version stamp with the one
+// it's running. New version → reload straight away if nobody is typing; otherwise a "tap to update" bar.
+const MY_V = (((_a = document.querySelector('script[src*="dist/app.js"]')) === null || _a === void 0 ? void 0 : _a.src.match(/[?&]v=(\w+)/)) || [])[1] || '';
+async function checkVersion() {
+    if (!MY_V || location.protocol === 'file:')
+        return;
+    try {
+        const html = await (await fetch('index.html?_=' + Date.now(), { cache: 'no-store' })).text();
+        const v = (html.match(/dist\/app\.js\?v=(\w+)/) || [])[1];
+        if (!v || v === MY_V)
+            return;
+        // Reload once per new version, to an address no cache has seen; if that still didn't take, fall back to the bar.
+        if (!typing() && !VISIT && !document.getElementById('cfWhy') && lsGet('robobox_upd') !== v) {
+            lsSet('robobox_upd', v);
+            location.replace(location.pathname + '?u=' + v);
+            return;
+        }
+        if (!document.getElementById('updBar'))
+            document.body.insertAdjacentHTML('beforeend', `<button id="updBar" class="upd-bar" onclick="location.replace(location.pathname + '?u=' + Date.now())">${ic('download', 18)}A new version of the app is ready — tap to update</button>`);
+    }
+    catch (e) { /* offline: try again later */ }
+}
+setTimeout(() => { void checkVersion(); }, 3000);
+setInterval(() => { void checkVersion(); }, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden)
+    void checkVersion(); });
 (async () => {
     const shared = await STORE.connect();
     const u = SESSION.get();
