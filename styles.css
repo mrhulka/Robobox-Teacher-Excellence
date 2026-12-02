@@ -834,3 +834,4 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .lp-cf{margin-top:10px;padding:12px;border-radius:14px;background:var(--sunken)}
 .link-btn.inline{min-height:0;padding:0;font-size:inherit}
 .lp-week.brk b{white-space:nowrap}
+.lp-dl{margin-top:16px}

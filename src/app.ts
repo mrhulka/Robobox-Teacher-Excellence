@@ -151,21 +151,28 @@ function zipStore(files: [string, string][]): Blob {
 }
 const xmlEsc = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 function colName(i: number): string { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; }
+// Status words get a coloured cell in every download (style 3 green · 4 amber · 5 red; 2 = plain bordered cell).
+const XL_TONE: Record<string, number> = {
+  Done: 3, Completed: 3, Approved: 3, Present: 3, Fulfilled: 3, Green: 3, green: 3,
+  'Carried forward': 4, 'Carry-forward asked': 4, 'In progress': 4, Pending: 4, Late: 4, 'Awaiting approval': 4, Amber: 4, amber: 4,
+  Overdue: 5, 'Not approved': 5, Rejected: 5, 'No sign-in': 5, 'No sign-out': 5, Absent: 5, Red: 5, red: 5,
+};
 function downloadXLSX(filename: string, rows: unknown[][], sheet = 'Sheet1'): void { downloadBook(filename, [[sheet, rows]]); }
 // One workbook, one sheet per [name, rows]; each sheet gets a bold, filled, frozen header row and fitted columns.
 function downloadBook(filename: string, sheets: [string, unknown[][]][]): void {
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const NS = 'http://schemas.openxmlformats.org/', REL = NS + 'officeDocument/2006/relationships';
   const cell = (v: unknown, r: number, c: number) => {
-    if (v == null || v === '') return '';
-    const ref = colName(c) + (r + 1), st = r === 0 ? ' s="1"' : '';
+    const ref = colName(c) + (r + 1), st = ` s="${r === 0 ? 1 : XL_TONE[String(v)] || 2}"`;
+    if (v == null || v === '') return `<c r="${ref}"${st}/>`; // empty cells keep their border
     const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : NaN;
     return isFinite(n) ? `<c r="${ref}"${st}><v>${n}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(String(v))}</t></is></c>`;
   };
   const wsXml = (rows: unknown[][]) => { const widths = rows[0].map((_, c) => Math.min(60, Math.max(8, ...rows.map((r) => String(r[c] == null ? '' : r[c]).length + 2))));
-    return `${X}<worksheet xmlns="${NS}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+    return `${X}<worksheet xmlns="${NS}spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
     + `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
-    + `<sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => cell(v, i, c)).join('')}</row>`).join('')}</sheetData></worksheet>`; };
+    + `<sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => cell(v, i, c)).join('')}</row>`).join('')}</sheetData>`
+    + `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`; }; // prints landscape, one page wide
   const nm = (n: string) => xmlEsc(n.replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31));
   const ids = sheets.map((_, i) => i + 1);
   triggerDownload(zipStore([
@@ -173,7 +180,12 @@ function downloadBook(filename: string, sheets: [string, unknown[][]][]): void {
     ['_rels/.rels', `${X}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml', `${X}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><sheets>${sheets.map(([n], i) => `<sheet name="${nm(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${NS}package/2006/relationships">${ids.map((i) => `<Relationship Id="rId${i}" Type="${REL}/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rIdS" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml', `${X}<styleSheet xmlns="${NS}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2C2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ['xl/styles.xml', `${X}<styleSheet xmlns="${NS}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>`
+      + `<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${['FFFFF2C2', 'FFE3F4E8', 'FFFDF1CF', 'FFFBE1DE'].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills>`
+      + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${['left', 'right', 'top', 'bottom'].map((b) => `<${b} style="thin"><color rgb="FFD9D4C7"/></${b}>`).join('')}<diagonal/></border></borders>`
+      + `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`
+      + [[1, 2], [0, 0], [0, 3], [0, 4], [0, 5]].map(([f, fill]) => `<xf numFmtId="0" fontId="${f}" fillId="${fill}" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`).join('')
+      + `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ...sheets.map(([, rows], i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, wsXml(rows)]),
   ]), filename);
 }
@@ -1109,7 +1121,8 @@ function tLessons(u: User): string {
       const open = its.filter((x) => x.st !== 'done').length;
       return `<details class="lp-week"${w === curWeek || (w < curWeek && open) ? ' open' : ''}><summary><b>Week ${w}</b><span>${wkLabel(m, w)}</span>${open ? badge(`${open} to do`, w < curWeek ? 'red' : 'neutral') : badge('All done', 'green')}</summary>
         ${rows.map((r) => lessonCard(u, r.std, r.module, w, its.filter((x) => x.std === r.std), gone.filter((x) => x.std === r.std))).join('')}</details>`;
-    }).join('');
+    }).join('') +
+    `<button class="btn ghost block lp-dl" onclick="dlMyLessons()">${ic('download', 18)}Download my progress (Excel) — every month</button>`;
 }
 function lessonBlock(u: User, title: string, its: PItem[], showWhen: boolean): string {
   const keys = Array.from(new Set(its.map((x) => `${x.m}|${x.std}|${x.week}`)));
@@ -1198,7 +1211,8 @@ function complianceCard(names: string[]): string {
   return `<section class="card"><div class="card-head"><b>${ic('book', 18)} Lesson plan · ${monthName(todayStr().slice(0, 7))}</b><span class="muted">${rows.reduce((s, r) => s + r.overdue, 0)} overdue</span></div>
     ${shown.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">Done</th><th class="num">Overdue</th><th class="num">Carried</th></tr></thead><tbody>
       ${shown.slice(0, 40).map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.done}/${r.total}</td><td class="num">${r.overdue || '—'}</td><td class="num">${r.carried || '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${none.length ? `<p class="hint">Haven't picked their standards yet (Lessons tab): ${none.map((r) => esc(r.n)).join(', ')}</p>` : ''}</section>`;
+    ${none.length ? `<p class="hint">Haven't picked their standards yet (Lessons tab): ${none.map((r) => esc(r.n)).join(', ')}</p>` : ''}
+    <button class="btn ghost block" onclick="dlTeamLessons()">${ic('download', 18)}Download lesson progress (Excel) — month by month</button></section>`;
 }
 // Teacher page: this month's progress and what's open.
 function planHistory(name: string): string {
@@ -2280,6 +2294,40 @@ function trackerCard(names: string[], title: string): string {
     ${rows.length ? `<div class="card-head"><b>${monthName(month)} so far</b></div><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">No sign-in</th><th class="num">No sign-out</th></tr></thead><tbody>
       ${rows.slice(0, 15).map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.i}</td><td class="num">${r.o}</td></tr>`).join('')}</tbody></table></div>${rows.length > 15 ? `<p class="hint">+${rows.length - 15} more in the Excel download.</p>` : ''}` : ''}
   </section>`;
+}
+
+/* ---- lesson progress workbook: month by month, every part, with reasons (teacher: own · coordinator: her teachers · leadership: all) ---- */
+function lessonProgressBook(names: string[], filename: string): void {
+  const m1 = todayStr().slice(0, 7); const months = planMonths().filter((m) => m >= PLAN_FROM && m <= m1);
+  const multi = names.length > 1; const T = (n: string) => multi ? [n] : [];
+  const pct = (a: number, b: number) => b ? Math.round((100 * a) / b) : '';
+  const summary: unknown[][] = [[...(multi ? ['Teacher'] : []), 'Month', 'Standards', 'Lesson parts', 'Done', 'Carried forward', 'Overdue', 'Not due yet', 'Done (%)', 'Modules completed', 'Modules in progress']];
+  const lessons: unknown[][] = [[...(multi ? ['Teacher'] : []), 'Month', 'Week', 'Dates', 'Std', 'Module', 'Part', 'Lesson', 'Status', 'Done on', 'Reason (carry forward)', 'Carried to', 'Decided by']];
+  const modules: unknown[][] = [[...(multi ? ['Teacher'] : []), 'Month', 'Std', 'Module', 'Theory done', 'Activity done', 'Parts done', 'Status']];
+  const carries: unknown[][] = [[...(multi ? ['Teacher'] : []), 'Asked on', 'From', 'Std', 'Week', 'Part', 'Reason', 'Decision', 'By', 'Moved to']];
+  names.forEach((n) => {
+    months.forEach((m) => {
+      const its = planItems(n, m, m); if (!its.length) return; const c = (...k: ItemSt[]) => its.filter((x) => k.includes(x.st)).length;
+      const mods = modulesOf(n, m + '-01', lastDayOf(m));
+      summary.push([...T(n), monthName(m), Array.from(new Set(its.map((x) => x.std))).join(', '), its.length, c('done'), c('carried', 'asked'), c('overdue'), c('due', 'later'), pct(c('done'), its.length),
+        mods.filter((x) => x.status === 'Completed').length, mods.filter((x) => x.status === 'In progress').length]);
+      its.forEach((x) => lessons.push([...T(n), monthName(m), x.week, wkLabel(m, x.week), x.std, modName(x.module), x.part === 'theory' ? 'Theory' : 'Activity', x.text, ST_LABEL[x.st],
+        x.st === 'done' && x.mark?.doneAt ? fmtD(x.mark.doneAt.slice(0, 10)) : '', x.mark?.reason || '', x.mark?.carry === 'Approved' && x.mark.to ? monthName(x.mark.to) : '', x.mark?.decidedBy || '']));
+      Array.from(new Set(its.map((x) => `${x.std}|${x.module}`))).forEach((k) => { const g = its.filter((x) => `${x.std}|${x.module}` === k); const ok = (p: string) => g.filter((x) => x.part === p);
+        const done = g.filter((x) => x.st === 'done').length;
+        modules.push([...T(n), monthName(m), k.split('|')[0], modName(k.split('|')[1]), `${ok('theory').filter((x) => x.st === 'done').length} of ${ok('theory').length}`, `${ok('activity').filter((x) => x.st === 'done').length} of ${ok('activity').length}`,
+          `${done} of ${g.length}`, done === g.length ? 'Completed' : done || g.some((x) => x.st === 'carried' || x.st === 'asked') ? 'In progress' : 'Not started']); });
+    });
+    STORE.get('planMarks').filter((x) => x.teacher === n && x.carry).sort((a, b) => a.at.localeCompare(b.at)).forEach((x) => carries.push([...T(n), fmtD(x.at.slice(0, 10)), monthName(x.month), x.std, x.week, x.part === 'theory' ? 'Theory' : 'Activity',
+      x.reason || '', x.carry === 'Pending' ? 'Pending' : x.carry === 'Approved' ? 'Approved' : 'Not approved', x.decidedBy || '', x.carry === 'Approved' && x.to ? monthName(x.to) : '']));
+  });
+  downloadBook(filename, [['Month by month', summary], ['Every lesson', lessons], ['Modules', modules], ['Carry-forward requests', carries]]);
+}
+function dlMyLessons(): void { const u = SESSION.get()!; lessonProgressBook([u.name], `robobox-lesson-progress-${u.name.replace(/\W+/g, '-').toLowerCase()}-${todayStr()}.xlsx`); }
+function dlTeamLessons(): void {
+  const u = SESSION.get()!; const names = (u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).map((t) => t.name).filter((n) => stdsOf(n).length);
+  if (!names.length) { flash('warn', 'No teacher has picked their standards yet.'); return; }
+  lessonProgressBook(names, `robobox-lesson-progress-${u.role === 'mod' ? u.name.replace(/\W+/g, '-').toLowerCase() : 'all-teachers'}-${todayStr()}.xlsx`);
 }
 
 /* ================= monthly summary (printable → Save as PDF) ================= */
