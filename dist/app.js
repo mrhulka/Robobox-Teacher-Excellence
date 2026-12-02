@@ -419,7 +419,15 @@ function teacherAtt(name) { return STORE.get('attendance').filter((a) => a.teach
 function openPunch(name) { return teacherAtt(name).find((a) => a.date === todayStr() && !a.outTime); }
 // Minutes late against the teacher's approved timing for that day (CONFIG.expectedStart until one is approved).
 function lateMins(iso, name) { const exp = expectedIn(name, isoLocal(new Date(iso))); return exp ? Math.max(0, minsAfter(iso, exp)) : 0; }
-function avgOf(recs) { return recs.length ? Math.round(recs.reduce((s, a) => s + (a.inLate || 0), 0) / recs.length) : 0; }
+// A day counts once: a second check-in the same day (e.g. after moving school) is not a second day. Keeps each day's earliest check-in.
+function firstIns(recs) {
+    const m = new Map();
+    recs.forEach((a) => { if (!a.inTime)
+        return; const p = m.get(a.date); if (!p || a.inTime < p.inTime)
+        m.set(a.date, a); });
+    return Array.from(m.values());
+}
+function avgOf(recs) { const ds = firstIns(recs); return ds.length ? Math.round(ds.reduce((s, a) => s + (a.inLate || 0), 0) / ds.length) : 0; }
 function avgLate(name) { return avgOf(teacherAtt(name).filter((a) => a.inTime)); }
 // Average login delay over a window: rolling 7 days ('week') or current calendar month ('month').
 function avgLateWindow(name, window) {
@@ -898,12 +906,8 @@ function tHome(u) {
     const lv = leaveOn(u.name);
     const tasks = STORE.get('tasks').filter((x) => x.teacher === u.name && x.status !== 'Done');
     const openReqs = STORE.get('requests').filter((r) => r.teacher === u.name && reqStatus(r) !== 'Fulfilled').length;
-    const monthDays = teacherAtt(u.name).filter((a) => a.inTime && a.date.startsWith(todayStr().slice(0, 7))).length;
+    const am = attMonth(u.name, todayStr().slice(0, 7));
     // Workdays so far this month — the attendance ring's whole.
-    let workdays = 0;
-    for (let d = todayStr().slice(0, 8) + '01'; d <= todayStr(); d = addDays(d, 1))
-        if (worksOn(u.name, d))
-            workdays++;
     return `<p class="eyebrow">${esc(fmtLong(todayStr()).toUpperCase())}</p>` + pageHead(`Hi, ${esc(cap(u.name.split(' ')[0].toLowerCase()))}`) +
         (unreadUpdates(u) ? `<button class="notice brand as-btn" onclick="openOfficial()">${ic('megaphone', 18)}<span><b>${plural(unreadUpdates(u), 'new update')}</b> from Robobox — tap to read</span></button>` : '') +
         (overdueWeeks(u.name).length ? `<button class="notice err as-btn" onclick="goWeek('${overdueWeeks(u.name)[0]}')">${ic('alert', 18)}<span><b>Lesson plan update overdue</b> — week of ${fmtD(overdueWeeks(u.name)[0])}. Tap to update.</span></button>` : '') +
@@ -923,7 +927,7 @@ function tHome(u) {
       ${schools.length > 1 ? '<p class="hint">You can check in at one school and check out at another.</p>' : ''}
     </section>
     <div class="kpis">
-      <div class="stat ring-tile">${ring(monthDays, workdays, `${monthDays} of ${workdays} days present`)}<span><b>Days present</b><small>of ${workdays} so far this month</small></span></div>
+      <div class="stat ring-tile">${ring(am.present, am.workdays, `${am.present} of ${am.workdays} working days present in ${monthName(todayStr().slice(0, 7))}`)}<span><b>Days present</b><small>of ${am.workdays} working days in ${parseD(todayStr()).toLocaleDateString([], { month: 'long' })}</small></span></div>
       ${kpi('Avg delay · week', avgLateWindow(u.name, 'week') + '<small> min</small>', 'clock')}
       ${kpi('Open tasks', tasks.length, 'clipboard')}
       ${kpi('Open requests', openReqs, 'package')}
@@ -943,7 +947,7 @@ function setAts(k) { ATS = k; render(); }
 function atNav(d) { ATM += d; render(); }
 const DAY_LABEL = { present: 'Present', late: 'Late', absent: 'Absent', leave: 'On leave', holiday: 'Holiday', off: 'Weekly off', none: '' };
 function dayState(name, iso, first) {
-    const rec = STORE.get('attendance').find((a) => a.teacher === name && a.date === iso && a.inTime);
+    const rec = firstIns(teacherAtt(name).filter((a) => a.date === iso))[0];
     if (rec)
         return rec.inLate ? 'late' : 'present';
     if (STORE.get('holidays').some((h) => h.date === iso))
@@ -2731,7 +2735,7 @@ function reportSchools() {
         return;
     const today = todayStr(), month = today.slice(0, 7), pm = prevMonth(month);
     const avgIn = (name) => {
-        const mins = teacherAtt(name).filter((a) => a.inTime).map((a) => { const d = new Date(a.inTime); return d.getHours() * 60 + d.getMinutes(); });
+        const mins = firstIns(teacherAtt(name)).map((a) => { const d = new Date(a.inTime); return d.getHours() * 60 + d.getMinutes(); });
         if (!mins.length)
             return '';
         const m = Math.round(mins.reduce((a, b) => a + b, 0) / mins.length);
@@ -2759,7 +2763,7 @@ function reportSchools() {
         const pf = profileOf('teacher', n);
         tRows.push([t.schools.map((id) => schoolName(id)).join(', '), t.mod, n, (pf === null || pf === void 0 ? void 0 : pf.fullName) || '', (t.grades || []).join(', '), (pf === null || pf === void 0 ? void 0 : pf.education) || '', (pf === null || pf === void 0 ? void 0 : pf.location) || '',
             tot, p.done, p.partly, p.not, p.pending, tot ? Math.round((100 * p.done) / tot) : '', r.avg != null ? r.avg.toFixed(2) : '', r.key === 'none' ? 'Unrated' : r.key, g != null ? g.toFixed(2) : '', r.visits,
-            expectedIn(n, today) || 'No class today', avgIn(n), avgLate(n), avgLateWindow(n, 'month'), teacherAtt(n).filter((a) => a.inTime && a.date.startsWith(month)).length, leaveDays(n),
+            expectedIn(n, today) || 'No class today', avgIn(n), avgLate(n), avgLateWindow(n, 'month'), `${attMonth(n, month).present} of ${attMonth(n, month).workdays}`, leaveDays(n),
             STORE.get('requests').filter((q) => q.teacher === n && reqStatus(q) !== 'Fulfilled').length]);
     }));
     const cRows = [['Coordinator', 'Schools', 'Teachers', 'Coordinator score', 'Schools visited this month', 'Visit target', 'Visits this month', 'Visits planned this month', `Visited in ${monthName(pm)}`, `Reason (${monthName(pm)})`]];
@@ -3084,14 +3088,18 @@ const rpTable = (head, rows, empty = 'Nothing this month.') => rows.length
     ? `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(String(c !== null && c !== void 0 ? c : ''))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="rp-empty">${empty}</p>`;
 const rpKpis = (xs) => `<div class="rp-kpis">${xs.map(([l, v]) => `<div><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>`;
 const rpHead = (title, who, sub, month) => `<header class="rp-head"><img src="assets/logo.webp" alt="The Robobox"><div><h1>${esc(title)} · ${esc(monthName(month))}</h1><p><b>${esc(who)}</b> · ${esc(sub)}</p></div></header>`;
-// Attendance numbers for one teacher in one month (report, Excel).
+// Attendance numbers for one teacher in one whole calendar month (home ring, reports, Excel).
+// workdays = every day of the month they're due at school (their timings or Mon–Fri), minus holidays and approved
+// leave, plus any other day they actually checked in — so present can never exceed it. Future days count as due.
 function attMonth(name, month) {
     const start = trackFrom(name);
-    const ds = daysIn(month).filter((d) => d <= todayStr());
-    const st = ds.map((d) => dayState(name, d, start));
+    const today = todayStr();
+    const ds = daysIn(month);
+    const st = ds.map((d) => d <= today ? dayState(name, d, start)
+        : STORE.get('holidays').some((h) => h.date === d) ? 'holiday' : leaveOn(name, d) ? 'leave' : worksOn(name, d) ? 'none' : 'off');
     const n = (k) => st.filter((x) => x === k).length;
     const ms = misses(name, month + '-01', lastDayOf(month));
-    return { workdays: ds.filter((d, i) => !['holiday', 'off', 'leave'].includes(st[i])).length, present: n('present') + n('late'), late: n('late'), absent: n('absent'), leave: n('leave'), holiday: n('holiday'),
+    return { workdays: st.filter((x) => !['holiday', 'off', 'leave'].includes(x)).length, present: n('present') + n('late'), late: n('late'), absent: n('absent'), leave: n('leave'), holiday: n('holiday'),
         noOut: ms.filter((m) => m.kind === 'out').length, avgDelay: avgOf(teacherAtt(name).filter((a) => a.inTime && a.date.startsWith(month))) };
 }
 function teacherMonthHtml(name, month) {
