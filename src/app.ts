@@ -903,7 +903,7 @@ function libraryInner(u: User): string {
       const meta = isFile ? `${esc(m.fileName)} · ${((m.size || 0) / 1048576).toFixed(1)} MB` : esc(m.link);
       const action = isFile ? `<button class="btn ghost sm" onclick="openFile('${m.id}')">${ic('download', 16)}Download</button>`
         : `<a class="btn ghost sm" href="${esc(m.link)}" target="_blank" rel="noopener">${ic('link', 16)}Open</a>`;
-      return `<div class="row-item"><span class="row-ic tile">${ic(isFile ? 'file' : 'link', 18)}</span><span class="row-main"><b>${esc(m.title)}</b><small>${m.note ? esc(m.note) + ' · ' : ''}${meta} · by ${esc(m.by)}</small></span><span class="row-end">${action}</span></div>`;
+      return `<div class="row-item"><span class="row-ic tile">${ic(isFile ? 'file' : 'link', 18)}</span><span class="row-main"><b>${esc(m.title)}</b><small>${m.note ? esc(m.note) + ' · ' : ''}${meta} · by ${esc(m.by)}</small></span><span class="row-end">${action}${canDelete(u) ? twoTap(m.id!, `delMaterial('${m.id}')`, 'Delete from library') : ''}</span></div>`;
     }).join('') : empty('book', 'Nothing here yet', canAdd ? 'Publish the handbook or curriculum above.' : 'Resources from Robobox will appear here.')}</div>`;
 }
 async function addMaterial(): Promise<void> {
@@ -931,7 +931,10 @@ let UPD: 'official' | 'events' | 'library' = 'official';
 let PENDING_DEL = ''; // two-tap delete — avoids native confirm(), which sandboxed previews block
 // Official updates and the library: HR, coordinators, and leaders with posts (Parth, Manish, Sajesh).
 const canComms = (u: User) => u.role === 'hr' || u.role === 'mod' || (u.role === 'ceo' && !!leaderOf(u.name)?.posts);
-// Pin or delete anyone's post, and keep the holiday list (it changes everyone's working days): HR, Parth and Manish.
+// Delete any update or library item: coordinators, Parth, Manish and Sajesh (leaders with posts).
+const canDelete = (u: User) => u.role === 'mod' || (u.role === 'ceo' && !!leaderOf(u.name)?.posts);
+function delMaterial(id: string): void { if (!canDelete(SESSION.get()!)) return; STORE.remove('materials', id); PENDING_DEL = ''; flash('ok', 'Removed from the library.'); render(); }
+// Pin anyone's post, and keep the holiday list (it changes everyone's working days): HR, Parth and Manish.
 const canManage = (u: User) => u.role === 'hr' || isTop(u);
 function setUpd(k: string): void { UPD = k as typeof UPD; PENDING_DEL = ''; render(); }
 function openOfficial(): void { UPD = 'official'; go('upd'); }
@@ -970,7 +973,7 @@ function officialInner(u: User): string {
     `<h2 class="section-title">Official communications</h2>
     ${notices.length ? notices.map((n) => `<article class="card notice-card${n.pinned ? ' pinned' : ''}">
       <div class="nc-head"><span class="row-ic tile">${ic(n.pinned ? 'pinI' : 'megaphone', 18)}</span><span class="row-main"><b>${esc(n.title)}</b><small>${fmtD(n.createdAt)} · ${esc(n.by)}${n.pinned ? ' · Pinned' : ''}</small></span>
-        ${boss || n.by === u.name ? `<span class="row-end"><button class="icon-btn sm" aria-label="${n.pinned ? 'Unpin' : 'Pin to top'}" aria-pressed="${!!n.pinned}" onclick="pinNotice('${n.id}')">${ic('pinI', 18)}</button>${twoTap(n.id!, `delNotice('${n.id}')`, 'Delete update')}</span>` : ''}</div>
+        ${boss || n.by === u.name || canDelete(u) ? `<span class="row-end">${boss || n.by === u.name ? `<button class="icon-btn sm" aria-label="${n.pinned ? 'Unpin' : 'Pin to top'}" aria-pressed="${!!n.pinned}" onclick="pinNotice('${n.id}')">${ic('pinI', 18)}</button>` : ''}${canDelete(u) ? twoTap(n.id!, `delNotice('${n.id}')`, 'Delete update') : ''}</span>` : ''}</div>
       ${n.body ? `<p class="nc-body">${esc(n.body)}</p>` : ''}
       ${n.fileId ? `<button class="btn ghost sm" onclick="openFile('${n.fileId}')">${ic('download', 16)}${esc(n.fileName)} · ${((n.fileSize || 0) / 1048576).toFixed(1)} MB</button>` : ''}
     </article>`).join('') : `<div class="card">${empty('megaphone', 'No official updates yet', can ? 'Publish the first one above.' : 'Communications from Robobox appear here.')}</div>`}
@@ -1001,7 +1004,7 @@ async function postNotice(): Promise<void> {
 }
 const mayEdit = (n?: Notice) => { const u = SESSION.get(); return !!(u && n && (canManage(u) || n.by === u.name)); };
 function pinNotice(id: string): void { const n = STORE.get('notices').find((x) => x.id === id); if (mayEdit(n) && n) STORE.update('notices', id, { pinned: !n.pinned }); render(); }
-function delNotice(id: string): void { if (!mayEdit(STORE.get('notices').find((x) => x.id === id))) return; STORE.remove('notices', id); PENDING_DEL = ''; flash('ok', 'Update deleted.'); render(); }
+function delNotice(id: string): void { if (!canDelete(SESSION.get()!)) return; STORE.remove('notices', id); PENDING_DEL = ''; flash('ok', 'Update deleted.'); render(); }
 function addHoliday(): void {
   if (!canManage(SESSION.get()!)) return;
   const date = $('hdDate').value, name = $('hdName').value.trim();

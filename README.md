@@ -139,7 +139,7 @@ an action, `api.php?a=notify` stores the note and wakes their phones, and `sw.js
 notifications work only once the app has been added to the home screen (iOS 16.4+).
 
 ## Updates tab (every role)
-- **Official** — communications, posted by **HR, coordinators, Parth, Manish and Sajesh** (`canComms`; leaders need `posts: true`). Each person pins or deletes their own posts; HR, Parth and Manish manage all posts and the yearly holiday list (holidays change working days). Updates can carry an attachment (≤20 MB). Everyone else reads;
+- **Official** — communications, posted by **HR, coordinators, Parth, Manish and Sajesh** (`canComms`; leaders need `posts: true`). Coordinators, Parth, Manish and Sajesh can delete any update or library item (`canDelete`); authors, HR, Parth and Manish can pin; HR, Parth and Manish keep the yearly holiday list (holidays change working days). Updates can carry an attachment (≤20 MB). Everyone else reads;
   Holidays also appear on coordinators'
   calendars and on the teacher's home screen.
 - **School events** — teachers add exhibitions, PTAs, exams etc. for their own schools
