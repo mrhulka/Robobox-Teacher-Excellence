@@ -1130,7 +1130,7 @@ function lessonCard(u: User, std: string, module: string, w: number, its: PItem[
         <div class="picks">${left.map((x) => pick('cfPart', x.part, x.part === 'theory' ? 'Theory' : 'Activity', true)).join('')}</div>
         <label class="field-l" for="cfWhy">Why can't it be finished? <span class="req-tag">Required</span></label><textarea id="cfWhy" rows="2" placeholder="e.g. School exams took two periods"></textarea>
         <p class="err" id="cfErr" role="alert"></p>
-        <div class="btn-row"><button class="btn sm" onclick="askCarry('${m}','${std}',${w})">${ic('send', 16)}Send to ${esc(u.mod || 'coordinator')}</button><button class="btn ghost sm" onclick="openCF('')">Cancel</button></div></div>`
+        <div class="btn-row"><button class="btn sm" onclick="askCarry('${m}','${std}',${w})">${ic('send', 16)}Send for approval</button><button class="btn ghost sm" onclick="openCF('')">Cancel</button></div></div>`
       : `<button class="link-btn lp-cf-open" onclick="openCF('${key}')">Can't finish? Carry forward</button>` : ''}</article>`;
 }
 function openCF(k: string): void { CF = k; render(); if (k) setTimeout(() => document.getElementById('cfWhy')?.focus(), 30); }
@@ -1174,8 +1174,8 @@ function carryCard(u: User): string {
   const groups = Array.from(new Set(xs.map((x) => `${x.teacher}|${x.month}|${x.std}|${x.week}`)));
   return `<h2 class="section-title">Carry-forward requests · ${groups.length}</h2>` + groups.map((g) => { const [t, m, std, w] = g.split('|'); const its = xs.filter((x) => `${x.teacher}|${x.month}|${x.std}|${x.week}` === g);
     const row = CURRICULUM.find((r) => r.m === m && r.std === std);
-    return `<section class="card"><div class="card-head"><b>${esc(t)} · Std ${esc(std)}</b><span class="muted">${monthName(m)} wk ${w} → ${monthName(its[0].to || '')}</span></div>
-      <p class="hint" style="margin-top:0">${esc(modName(row?.module || ''))} · ${its.map((x) => x.part === 'theory' ? 'Theory' : 'Activity').join(' + ')}</p>
+    return `<section class="card"><b>${esc(t)} · Std ${esc(std)} · ${its.map((x) => x.part === 'theory' ? 'Theory' : 'Activity').join(' + ')}</b>
+      <p class="hint" style="margin-top:4px">${esc(modName(row?.module || ''))} · ${monthName(m)} week ${w} → <b>${monthName(its[0].to || '')}</b></p>
       <p class="req-note">“${esc(its[0].reason || '')}”</p>
       <div class="btn-row"><button class="btn sm" onclick="decideCarry('${esc(g)}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideCarry('${esc(g)}',false)">${ic('x', 16)}Not approved</button></div></section>`; }).join('');
 }
