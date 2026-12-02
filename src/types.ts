@@ -74,6 +74,7 @@ interface Leader { name: string; title: string; top: boolean; full?: boolean; pr
 
 interface AppConfig {
   geofenceMeters: number;
+  fenceBySchool: Record<string, number>;
   expectedStart: string;
   opsSlaDays: number;
   workDays: number[];

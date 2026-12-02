@@ -198,6 +198,8 @@ function getPos(near?: School): Promise<{ lat: number; lng: number; acc: number 
 }
 // One GPS read. If the school has no geofence yet, set it to the measured point
 // (on-site, one-time). Returns {ok,dist} or null if aborted.
+// Check-in radius for a school: CONFIG.geofenceMeters unless that school has its own.
+const fenceM = (s?: School) => (s && CONFIG.fenceBySchool[s.id]) || CONFIG.geofenceMeters;
 async function atSchool(school: School): Promise<{ ok: boolean; dist: number } | null> {
   if (school.lat == null && SESSION.get()?.role === 'teacher' && !simGPS()) throw new Error(`${school.name}'s location isn't set yet — ask your coordinator to set it from Google Maps.`);
   const pos = await getPos(school); HERE = pos; drawFence();
@@ -206,7 +208,7 @@ async function atSchool(school: School): Promise<{ ok: boolean; dist: number } |
     STORE.setSchoolLoc(school.id, pos.lat, pos.lng);
   }
   const dist = haversine(pos, { lat: school.lat as number, lng: school.lng as number });
-  return { ok: dist <= CONFIG.geofenceMeters, dist };
+  return { ok: dist <= fenceM(school), dist };
 }
 
 /* ---------- geofence map: OpenStreetMap (Leaflet) with the fence circle and where you are ---------- */
@@ -223,10 +225,10 @@ let LM: { el: HTMLElement; map: any; me: any; acc: any; fitted: boolean } | null
 const fenceSchool = () => { const sel = document.getElementById(FENCE_SEL) as HTMLSelectElement | null; return sel ? STORE.school(sel.value) : undefined; };
 function fenceStatus(s: School): string {
   if (!HERE) return `<span class="fence-status">${ic('pin', 15)}Finding you…</span>`;
-  const d = haversine(HERE, s as LatLng); const inside = d <= CONFIG.geofenceMeters;
+  const d = haversine(HERE, s as LatLng); const inside = d <= fenceM(s);
   return `<span class="fence-status ${inside ? 'in' : 'out'}">${ic(inside ? 'check' : 'alert', 15)}${inside ? `Inside the fence · ${Math.round(d)} m from school` : `Outside · ${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} away — get within ${CONFIG.geofenceMeters} m`}</span>`;
 }
-const fenceShell = (s: School) => `<div class="fence" id="fenceMap" data-s="${s.id}" role="region" aria-label="Map of ${esc(s.name)} with its ${CONFIG.geofenceMeters} m check-in area"></div>
+const fenceShell = (s: School) => `<div class="fence" id="fenceMap" data-s="${s.id}" role="region" aria-label="Map of ${esc(s.name)} with its ${fenceM(s)} m check-in area"></div>
     <div class="fence-foot"><span id="fenceStat">${fenceStatus(s)}</span>
       <button class="btn ghost sm" onclick="fenceRecentre()">${ic('target', 15)}Re-centre</button>
       <button class="btn ghost sm" onclick="locateMe(true)">${ic('pin', 15)}Refresh</button></div>`;
@@ -251,7 +253,7 @@ function drawFence(): void {
       .on('tileload', () => { tiles++; el!.querySelector('.fence-note')?.remove(); })
       .on('tileerror', () => { if (!tiles && !el!.querySelector('.fence-note')) el!.insertAdjacentHTML('beforeend', `<p class="fence-note">${ic('info', 14)}Street map can't load here — check your connection. Your distance to the school is still measured.</p>`); })
       .addTo(map);
-    L.circle(school, { radius: CONFIG.geofenceMeters, color: '#F2BE14', weight: 2, fillColor: '#F2BE14', fillOpacity: 0.18, interactive: false, className: 'fence-circle' }).addTo(map);
+    L.circle(school, { radius: fenceM(s), color: '#F2BE14', weight: 2, fillColor: '#F2BE14', fillOpacity: 0.18, interactive: false, className: 'fence-circle' }).addTo(map);
     L.marker(school, { title: s.name, keyboard: false, icon: L.divIcon({ className: 'school-pin', html: ic('home', 16), iconSize: [32, 32], iconAnchor: [16, 32] }) }).addTo(map);
     LM = { el, map, me: null, acc: null, fitted: false };
   }
@@ -267,7 +269,7 @@ function drawFence(): void {
 function fenceRecentre(): void {
   const s = fenceSchool(); if (!LM || !s || s.lat == null) return;
   const d = HERE ? haversine(HERE, s as LatLng) : 0;
-  if (HERE && d > CONFIG.geofenceMeters && d < 5000) LM.map.fitBounds([[s.lat, s.lng], [HERE.lat, HERE.lng]], { padding: [36, 36], maxZoom: 17 });
+  if (HERE && d > fenceM(s) && d < 5000) LM.map.fitBounds([[s.lat, s.lng], [HERE.lat, HERE.lng]], { padding: [36, 36], maxZoom: 17 });
   else LM.map.setView([s.lat, s.lng], 17);
 }
 const fenceBox = (selectId: string) => { FENCE_SEL = selectId; setTimeout(() => { drawFence(); if (Date.now() - HERE_AT > 60000) locateMe(false); }, 0); return '<div id="fenceBox"></div>'; };
@@ -617,11 +619,11 @@ const passwordCard = () => `<section class="card"><h3 class="card-title">Passwor
 async function punch(kind: 'in' | 'out'): Promise<void> {
   const u = SESSION.get()!; const t = STORE.teacher(u.name)!;
   const sel = $('punchSchool'); const school = STORE.school(sel ? sel.value : t.schools[0])!;
-  flash('warn', `Checking you are within ${CONFIG.geofenceMeters} m of ${school.name}…`);
+  flash('warn', `Checking you are within ${fenceM(school)} m of ${school.name}…`);
   try {
     const g = await atSchool(school);
     if (!g) { flash('warn', 'Cancelled.'); return; }
-    if (!g.ok) { flash('err', `You are ${Math.round(g.dist)} m from ${school.name}. Move within ${CONFIG.geofenceMeters} m and try again.`); return; }
+    if (!g.ok) { flash('err', `You are ${Math.round(g.dist)} m from ${school.name}. Move within ${fenceM(school)} m and try again.`); return; }
     if (kind === 'in') {
       const now = new Date().toISOString(); const lm = lateMins(now, u.name);
       STORE.add('attendance', { teacher: u.name, date: todayStr(), inTime: now, inSchool: school.id, inLate: lm, inDist: Math.round(g.dist) });
@@ -1657,7 +1659,7 @@ async function checkInSchool(): Promise<void> {
   try {
     const g = await atSchool(school);
     if (!g) { flash('warn', 'Cancelled.'); return; }
-    if (!g.ok) { flash('err', `You are ${Math.round(g.dist)} m from ${school.name} — check in within ${CONFIG.geofenceMeters} m of the school.`); return; }
+    if (!g.ok) { flash('err', `You are ${Math.round(g.dist)} m from ${school.name} — check in within ${fenceM(school)} m of the school.`); return; }
     const c = STORE.add('modCheckins', { mod: u.name, school: school.id, date: todayStr(), at: new Date().toISOString(), dist: Math.round(g.dist) }) as ModCheckin;
     flash('ok', `Checked in at ${school.name} · ${fmtT(c.at)}.`); startReview(c.id!);
   } catch (e) { flash('err', (e as Error).message); }

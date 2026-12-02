@@ -3,6 +3,7 @@
 // Classic script: CONFIG is a global shared with the other scripts.
 const CONFIG = {
     geofenceMeters: 100,
+    fenceBySchool: { s21: 200 }, // wider fences where the map pin sits at the gate of a large campus (Dnyanbhakti)
     expectedStart: '08:00', // school reporting time; lateness is measured from here. Per-school if timings vary.
     opsSlaDays: 3, // ponytail: target days from request to fulfilment for the Operations KPI — confirm with Robobox.
     workDays: [1, 2, 3, 4, 5], // Mon–Fri (0 = Sunday). Days outside this are never counted as absent.
