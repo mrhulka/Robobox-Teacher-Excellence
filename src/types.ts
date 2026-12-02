@@ -42,7 +42,7 @@ interface SchoolEvent { id?: string; school: string; teacher: string; type: stri
 interface LessonPlan { id?: string; week: string; grade: string; topic: string; activity: string; addedAt?: string; date?: string; trainer?: string; teachers?: string[]; }
 interface PlanUpdate { id?: string; teacher: string; week: string; grade: string; status: 'Done' | 'Partly done' | 'Not done' | 'Not my class'; reason: string; at: string; late: boolean; }
 // My profile — compulsory for teachers and coordinators (keyed by role + login name).
-interface Profile { id?: string; role: Role; name: string; fullName: string; education: string; birthday: string; location: string; updatedAt: string; selfie?: string; } // selfie = 320 px JPEG data URL
+interface Profile { id?: string; role: Role; name: string; fullName: string; education: string; birthday: string; location: string; updatedAt: string; selfie?: string; stds?: string[]; } // selfie = 320 px JPEG data URL
 // Changed passwords only (default = the person's name). key = role:name, hash = salted SHA-256.
 // People added in the app (by Parth/Manish, or a coordinator for teachers). Merged with the seeded staff by STORE.
 interface Member { id?: string; role: 'teacher' | 'mod'; name: string; schools: string[]; grades: string[]; phone?: string; addedBy: string; createdAt: string; }
@@ -53,6 +53,12 @@ interface ModCheckin { id?: string; mod: string; school: string; date: string; a
 // A teacher's weekly in/out times (key = weekday 1–6, Mon–Sat), sent from a month on; approved by their coordinator.
 interface TimeSlot { school: string; in: string; out: string; }
 interface Timing { id?: string; teacher: string; month: string; days: Record<string, TimeSlot>; status: 'Pending' | 'Approved' | 'Rejected'; at: string; decidedBy?: string; decidedAt?: string; }
+// Lesson plan from the Excel: per month and standard, 4 weeks of Theory + Activity (brk = holiday/exam week).
+interface PlanWeek { t?: string; a?: string; brk?: string; }
+interface PlanRow { m: string; std: string; module: string; weeks: PlanWeek[]; }
+type PlanPart = 'theory' | 'activity';
+// A teacher's tick on one part, or her carry-forward request for it (to = the month it moves to, once approved).
+interface PlanMark { id?: string; teacher: string; month: string; std: string; week: number; part: PlanPart; state: 'done' | 'carry'; reason?: string; carry?: 'Pending' | 'Approved' | 'Rejected'; to?: string; decidedBy?: string; decidedAt?: string; at: string; doneAt?: string; }
 interface Password { id?: string; key: string; hash: string; }
 interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done' | 'Not visited'; reason?: string; reasonAt?: string; }
 // Cover: teachers sent to another school for some days. That school unlocks for their check-in on those days.
@@ -64,7 +70,7 @@ interface Collections {
   attendance: Attendance[]; feedback: Feedback[]; leaves: Leave[];
   requests: Requisition[]; tasks: Task[]; materials: Material[]; plans: VisitPlan[];
   notices: Notice[]; holidays: Holiday[]; events: SchoolEvent[];
-  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[];
+  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[];
 }
 
 interface Kit { id: string; name: string; items: [string, number | string][]; } // [component, standard kit qty]

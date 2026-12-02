@@ -95,24 +95,17 @@ on the *Calendar*, and each teacher's profile on their detail page. Parth sees b
 year ahead) with an `.xlsx` download.
 
 ## Lesson plans
-Seeded from `TEACHERS.xlsx` → *Location & Training Schedule*: each batch (Batch 01–06, Team 01–03,
-Group 01–04) has its teachers, trainer and session dates, and the month column gives the topic
-(Code of Conduct & Lesson Plan, Primary + Secondary Projects Making, Softwares, 3D Printing, Drone,
-Mechatronics, Doubt Solving). 186 sessions; each teacher sees only their batch, as weekly cards plus a
-month-by-month schedule. Sheet names are matched to app teachers (6 spelling variants mapped in the
-seed script, e.g. ACHAL → AACHAL); Group 02's two September sessions dated 5/12 Aug are read as 5/12 Sep.
+The plan comes from Robobox's lesson plan Excel (one sheet per month, June 2026 – March 2027): for each standard
+I–X a module and 4 weeks, each week a **Theory** and an **Activity** part. `tools/make_curriculum.py` turns the
+Excel into `src/curriculum.ts` (holiday/exam weeks that span the whole sheet become "no lessons" weeks).
 
-More sessions (e.g. the empty Nov–Jan columns) are added by Parth or Manish on *Teachers → Lesson plans*:
-download the **blank template** (or **current plans**, same columns), edit it in Excel and **upload** it — or paste
-rows directly. Columns: `Date or week · Batch or grade · Topic · Activity`; a row for an existing week + batch
-replaces that session, so re-uploading the edited current-plans file updates in place. The `.xlsx` reader is built
-in (no library; first sheet only; dates typed in Excel are understood). A batch name inherits
-that batch's teachers and trainer; a grade applies to everyone. Teachers mark each session *Done /
-Partly done / Not done* by Saturday; the reason box appears only for *Partly done* or *Not done* (late updates
-are still flagged "Updated late"). **Progress bars** (done / partly / not done / not updated) for the week and
-the month are shown to the teacher (Lessons), the coordinator (My teachers + each teacher's page) and on
-*Teachers → Lesson plans* for leadership (all teachers + per coordinator). Coordinators and leadership see who updated; a week counts only if its plan was published
-before that week's Saturday.
+- Teachers pick the standards they teach once (Lessons tab), then tap each Theory / Activity as they finish it
+  (tap again to undo). Weeks are 1–7, 8–14, 15–21, 22–end of the month.
+- A part that can't be finished can be **carried forward** to next month with a reason; the teacher's coordinator
+  approves or declines it (Teachers tab). Approved parts show in the next month under "Carried forward".
+- Months before `PLAN_FROM` (November 2026) count as complete.
+- Progress (done · carried · overdue · not due yet) shows to teachers, coordinators and leadership, in the
+  monthly report and the teacher Excel.
 
 ## Component requests
 Projects and components come from `Robobox_Kits.xlsx` (sheet "ROBOBOX KIT") in `CONFIG.kits`. A teacher

@@ -12,14 +12,14 @@ type SyncOp = { coll: string; op: 'put' | 'patch' | 'del'; id: string; rec?: unk
 const STORE = (() => {
   const K = 'robobox_tep_v1', KS = 'robobox_tep_sync';
   const SYNCED: (keyof Collections)[] = ['schools', 'attendance', 'feedback', 'leaves', 'requests', 'tasks', 'materials', 'plans',
-    'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments', 'timings'];
+    'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments', 'timings', 'planMarks'];
 
   function seedDb(): Collections {
     const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
     return {
       schools: copy(SEED.schools), teachers: SEED.teachers, moderators: SEED.moderators,
       attendance: [], feedback: [], leaves: [], requests: [], tasks: [], materials: [], plans: [],
-      notices: [], holidays: [], events: [], lessons: copy(SEED.lessons), planUpdates: [], profiles: [], passwords: [], members: [], visitReasons: [], modCheckins: [], assignments: [], timings: [],
+      notices: [], holidays: [], events: [], lessons: copy(SEED.lessons), planUpdates: [], profiles: [], passwords: [], members: [], visitReasons: [], modCheckins: [], assignments: [], timings: [], planMarks: [],
     };
   }
   function load(): Collections {

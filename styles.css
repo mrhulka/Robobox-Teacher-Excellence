@@ -801,3 +801,36 @@ body:has(.login){background:var(--bg)}
 .tm-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;font-size:13.5px;margin:6px 0 10px}
 .tm-sum span{display:flex;gap:8px}
 .tm-sum b{width:34px;flex:none}
+
+/* ---- lesson plan: tick Theory and Activity per lesson ---- */
+.lp-bar{margin:-4px 2px 14px}
+.lp-week{background:var(--surface);border-radius:20px;margin:0 0 10px;border:1px solid var(--line);overflow:hidden}
+.lp-week>summary{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;list-style:none;min-height:52px}
+.lp-week>summary::-webkit-details-marker{display:none}
+.lp-week>summary span{color:var(--muted);font-size:13.5px;margin-right:auto}
+.lp-week[open]>summary{border-bottom:1px solid var(--line)}
+.lp-week.brk{display:flex;gap:10px;align-items:center;padding:14px 16px;color:var(--muted);background:var(--sunken);border-style:dashed}
+.lp-week.brk span{font-size:13.5px}
+.lp-card{padding:12px 14px 14px;border-bottom:1px solid var(--line)}
+.lp-week .lp-card:last-child{border-bottom:0}
+h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;margin-bottom:10px}
+.lp-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.lp-head small{color:var(--muted);font-size:12.5px;width:100%}
+.lp-part{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;padding:10px 12px;margin:6px 0 0;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);font:inherit;color:inherit;cursor:pointer;transition:background-color var(--t-fast),border-color var(--t-fast)}
+.lp-part:active{transform:scale(.99)}
+.lp-tick{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--line-strong,#C9C4B8);display:grid;place-items:center;margin-top:1px;transition:background-color var(--t-fast),border-color var(--t-fast)}
+.lp-text{display:flex;flex-direction:column;gap:2px;font-size:14.5px;line-height:1.4}
+.lp-text small{font-size:12px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+.lp-part.done{background:var(--green-soft,#E7F4EC);border-color:transparent}
+.lp-part.done .lp-tick{background:var(--green);border-color:var(--green);color:#fff}
+.lp-part.done .lp-text small{color:var(--green)}
+.lp-part.overdue{border-color:var(--red)}
+.lp-part.overdue .lp-text small{color:var(--red)}
+.lp-part.asked,.lp-part.carried{border-style:dashed}
+.lp-part:disabled{cursor:default;opacity:.75}
+.lp-gone{display:flex;gap:6px;align-items:center;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.lp-gone.no{color:var(--red)}
+.lp-cf-open{margin-top:4px;font-size:13.5px}
+.lp-cf{margin-top:10px;padding:12px;border-radius:14px;background:var(--sunken)}
+.link-btn.inline{min-height:0;padding:0;font-size:inherit}
+.lp-week.brk b{white-space:nowrap}

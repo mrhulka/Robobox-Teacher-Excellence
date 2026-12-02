@@ -589,7 +589,7 @@ function render() {
 function logout() { var _a; pushOff((_a = SESSION.get()) === null || _a === void 0 ? void 0 : _a.token); SESSION.clear(); try {
     localStorage.removeItem('robobox_tester');
 }
-catch (e) { /* ignore */ } ASG = false; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); Object.keys(TAB).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LW = 0; LPD = {}; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t)
+catch (e) { /* ignore */ } ASG = false; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); Object.keys(TAB).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LM_M = ''; CF = ''; STD_EDIT = false; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t)
     t.innerHTML = ''; render(); }
 function people() {
     return [
@@ -910,7 +910,7 @@ function tHome(u) {
     // Workdays so far this month — the attendance ring's whole.
     return `<p class="eyebrow">${esc(fmtLong(todayStr()).toUpperCase())}</p>` + pageHead(`Hi, ${esc(cap(u.name.split(' ')[0].toLowerCase()))}`) +
         (unreadUpdates(u) ? `<button class="notice brand as-btn" onclick="openOfficial()">${ic('megaphone', 18)}<span><b>${plural(unreadUpdates(u), 'new update')}</b> from Robobox — tap to read</span></button>` : '') +
-        (overdueWeeks(u.name).length ? `<button class="notice err as-btn" onclick="goWeek('${overdueWeeks(u.name)[0]}')">${ic('alert', 18)}<span><b>Lesson plan update overdue</b> — week of ${fmtD(overdueWeeks(u.name)[0])}. Tap to update.</span></button>` : '') +
+        (overdueWeeks(u.name).length ? `<button class="notice err as-btn" onclick="go('lessons')">${ic('alert', 18)}<span><b>${plural(overdueWeeks(u.name).length, 'lesson part')} overdue</b> — tick what's done, or ask to carry it forward. Tap to open.</span></button>` : '') +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>You're on approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         covers.map((x) => `<div class="notice brand">${ic('pin', 18)}<span><b>Today you're at ${esc(schoolLabel(schoolName(x.school)))}</b>${x.to !== todayStr() ? ` until ${fmtD(x.to)}` : ''} — ${esc(x.reason)} (${esc(x.by)})</span></div>`).join('') +
         (nextCover ? `<div class="notice info">${ic('calendar', 18)}<span>Coming up: <b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> from ${fmtD(nextCover.from)}${nextCover.to !== nextCover.from ? ' to ' + fmtD(nextCover.to) : ''} — ${esc(nextCover.reason)}</span></div>` : '') +
@@ -1402,293 +1402,296 @@ function comingUp(u) {
     ${hol ? `<div class="row-item compact">${dateChip(hol.date)}<span class="row-main"><b>${esc(hol.name)}</b><small>Company holiday · ${parseD(hol.date).toLocaleDateString([], { weekday: 'long' })}</small></span><span class="row-end">${badge('Holiday', 'red')}</span></div>` : ''}
     ${evs.map((e) => eventRow(u, e)).join('')}</div>`;
 }
-/* ================= LESSON PLANS ================= */
-// Plans are per grade per week (week = its Monday). Each week a teacher marks every grade's plan
-// Done / Partly done / Not done / Not my class. A reason is required for anything not done, and
-// for an update made after that week's Saturday.
-const PLAN_STATES = ['Done', 'Partly done', 'Not done', 'Not my class'];
+/* ================= LESSON PLANS (CURRICULUM, from Lesson_Plan_of_2026.xlsx) =================
+   Each month, each standard has a module and 4 weeks; every week is a Theory part and an Activity part.
+   A teacher ticks each part when it's done. A part she can't finish goes to next month only when her
+   coordinator approves the carry-forward (with her reason). Months before PLAN_FROM count as complete. */
+const PLAN_FROM = '2026-11';
+const STDS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const PARTS = [['theory', 'Theory'], ['activity', 'Activity']];
 const weekOf = (iso) => { const d = parseD(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoLocal(d); };
-const weekDue = (wk) => addDays(wk, 5); // Saturday
 const gradeNum = (g) => parseInt((g.match(/\d+/) || ['999'])[0], 10);
-const byGrade = (a, b) => gradeNum(a.grade) - gradeNum(b.grade) || a.grade.localeCompare(b.grade);
-// A "Week" cell is a week number ("Week 3", "3") counted from CONFIG.ayStart, or any date in that week:
-// yyyy-mm-dd, dd/mm/yyyy (day first, as written in India) or "17 Nov 2026". Returns that week's Monday.
-function parseWeek(raw) {
-    const m = raw.trim().match(/^(?:week\s*)?(\d{1,2})$/i);
-    if (m)
-        return addDays(weekOf(CONFIG.ayStart), (Number(m[1]) - 1) * 7);
-    const day = parseDay(raw);
-    return day && weekOf(day);
+const nextMonth = (m) => { const d = parseD(m + '-01'); d.setMonth(d.getMonth() + 1); return isoLocal(d).slice(0, 7); };
+// Week w of a month: days 1–7, 8–14, 15–21, 22–end.
+const wkStart = (m, w) => `${m}-${String(1 + 7 * (w - 1)).padStart(2, '0')}`;
+const wkEnd = (m, w) => w === 4 ? lastDayOf(m) : addDays(wkStart(m, w), 6);
+const wkLabel = (m, w) => `${parseD(wkStart(m, w)).getDate()}–${parseD(wkEnd(m, w)).getDate()} ${parseD(wkStart(m, w)).toLocaleDateString([], { month: 'short' })}`;
+// 'BUILDING MECHANICS- II' → 'Building Mechanics- II': Roman numerals and short abbreviations (LFR, WCR, AI) stay as written.
+const modName = (s) => s.split(' ').map((w, i) => i && /^(TO|OF|AND|IN|WITH|THE|FOR|ON|BY)$/.test(w) ? w.toLowerCase() : /^[A-Z.()]{1,4}$/.test(w) || /[a-z]/.test(w) ? w : titleCase(w)).join(' ');
+const planMonths = () => Array.from(new Set(CURRICULUM.map((r) => r.m))).sort();
+// The standards a teacher teaches: chosen on the Lessons tab; until then, from the grades she was added with.
+function stdsOf(name) {
+    var _a, _b;
+    const p = profileOf('teacher', name);
+    if ((_a = p === null || p === void 0 ? void 0 : p.stds) === null || _a === void 0 ? void 0 : _a.length)
+        return p.stds;
+    const g = (((_b = STORE.teacher(name)) === null || _b === void 0 ? void 0 : _b.grades) || []).map((x) => STDS[gradeNum(x) - 1]).filter(Boolean);
+    return g.length ? Array.from(new Set(g)) : TEST_NAMES.includes(name) ? ['III', 'IV'] : [];
 }
-function parseDay(raw) {
-    const s = raw.trim();
-    let m;
-    let iso = '';
-    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)))
-        iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-    else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/)))
-        iso = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-    else {
-        const t = Date.parse(s.replace(/-/g, ' '));
-        if (!isNaN(t))
-            iso = isoLocal(new Date(t));
-    }
-    if (!iso)
-        return null;
-    const [y, mo, d] = iso.split('-').map(Number);
-    const dt = new Date(y, mo - 1, d);
-    return dt.getMonth() === mo - 1 && dt.getDate() === d ? iso : null; // rejects 31/02, month 13
-}
-// Rows pasted from Excel arrive tab-separated: Week · Grade · Topic · Activity. A header row is skipped.
-function parsePlans(text) {
-    const plans = [], errors = [];
-    text.split(/\r?\n/).forEach((line, i) => {
-        if (!line.trim())
+const pmId = (teacher, m, std, w, part) => ('pm_' + [teacher, m, std, w, part].join('_')).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 110);
+const markOf = (teacher, m, std, w, part) => STORE.get('planMarks').find((x) => x.id === pmId(teacher, m, std, w, part));
+// Every lesson part for a teacher in the given months (by the month it was planned for).
+function planItems(name, m0 = '0000-00', m1 = '9999-99') {
+    const stds = stdsOf(name);
+    const today = todayStr();
+    const out = [];
+    CURRICULUM.filter((r) => r.m >= m0 && r.m <= m1 && stds.includes(r.std)).forEach((r) => r.weeks.forEach((wk, i) => {
+        if (wk.brk)
             return;
-        const c = (line.includes('\t') ? line.split('\t') : line.split(',')).map((x) => x.trim());
-        const week = parseWeek(c[0] || '');
-        if (!week) {
-            if (!(i === 0 && /week/i.test(c[0] || '')))
-                errors.push(`Row ${i + 1}: "${c[0]}" is not a week number or date`);
-            return;
-        }
-        if (!c[1] || !c[2]) {
-            errors.push(`Row ${i + 1}: grade and topic are required`);
-            return;
-        }
-        plans.push({ week, date: parseDay(c[0]) || undefined, grade: c[1], topic: c[2], activity: c.slice(3).join(', ').replace(/^,\s*|,\s*$/g, '') });
-    });
-    return { plans, errors };
+        const w = i + 1;
+        PARTS.forEach(([part]) => {
+            const text = (part === 'theory' ? wk.t : wk.a) || '';
+            if (!text)
+                return;
+            const mark = markOf(name, r.m, r.std, w, part);
+            const carriedTo = (mark === null || mark === void 0 ? void 0 : mark.carry) === 'Approved' ? mark.to : undefined;
+            const due = carriedTo ? lastDayOf(carriedTo) : wkEnd(r.m, w);
+            const st = r.m < PLAN_FROM || (mark === null || mark === void 0 ? void 0 : mark.state) === 'done' ? 'done' : (mark === null || mark === void 0 ? void 0 : mark.carry) === 'Pending' ? 'asked' : carriedTo && due >= today ? 'carried'
+                : due < today ? 'overdue' : wkStart(r.m, w) <= today ? 'due' : 'later';
+            out.push({ m: r.m, std: r.std, module: r.module, week: w, part, text, from: wkStart(r.m, w), to: wkEnd(r.m, w), due, mark, st });
+        });
+    }));
+    return out;
 }
-// Plans that apply to a teacher: their batch's sessions, plus any plan for everyone (no `teachers`).
-function plansFor(name) { const n = name.toLowerCase(); const ps = STORE.get('lessons').filter((p) => !p.teachers || p.teachers.some((t) => t.toLowerCase() === n)); return TEST_NAMES.includes(name) ? ps.concat(testLessons()) : ps; }
-// Test teachers' schedule: two batches a week, four weeks back to twelve ahead, one module per four weeks.
-let TL = [];
-function testLessons() {
-    if (TL.length)
-        return TL;
-    const w0 = weekOf(addDays(todayStr(), -28));
-    for (let i = 0; i < 16; i++) {
-        const wk = addDays(w0, 7 * i);
-        const mod = CONFIG.modules[Math.floor(i / 4) % CONFIG.modules.length];
-        [['Grade 3', 0], ['Grade 4', 2]].forEach(([g, d]) => TL.push({ id: `test_${wk}_${g}`, week: wk, date: addDays(wk, d), grade: g, topic: mod, activity: `${mod} — session ${(i % 4) + 1}`, addedAt: addDays(wk, -7), teachers: ['Test Teacher', 'Test Teacher 2'] }));
-    }
-    return TL;
-}
-function planUpdatesOf(name, wk) { return STORE.get('planUpdates').filter((x) => x.teacher === name && x.week === wk); }
-// A week is tracked only if its plan was published before that week's Saturday — loading a past
-// week's plan later doesn't make everyone retroactively overdue.
-function planStatus(name, wk) {
-    const ps = plansFor(name).filter((p) => p.week === wk);
-    if (!ps.length || ps.every((p) => (p.addedAt || '').slice(0, 10) > weekDue(wk)))
-        return 'none';
-    const ups = planUpdatesOf(name, wk);
-    if (ups.length)
-        return ups.some((x) => x.late) ? 'late' : 'updated';
-    return todayStr() > weekDue(wk) ? 'overdue' : 'due';
-}
-function overdueWeeks(name) {
-    return [...new Set(plansFor(name).map((p) => p.week))].sort().filter((wk) => planStatus(name, wk) === 'overdue');
-}
-const planBadge = (st) => st === 'updated' ? badge('Updated', 'green') : st === 'late' ? badge('Updated late', 'amber')
-    : st === 'overdue' ? badge('Not updated', 'red') : st === 'due' ? badge('Due Saturday', 'neutral') : '';
-let LW = 0; // week offset from this week
-let LPD = {}; // draft status per grade, updated in place by taps
-let LWK = '';
-let LPLANS = []; // the week + plans currently on screen
-function setLW(n) { LW = n; LPD = {}; render(); }
-function goWeek(wk) { LW = Math.round(dayDiff(weekOf(todayStr()), wk) / 7); LPD = {}; TAB.teacher = 'lessons'; render(); entered(); }
-function setPlanState(btn, i, st) {
-    var _a;
-    LPD[LPLANS[i].grade] = st;
-    pickIn(btn);
-    setErr('lpReasonErr', '');
-    const req = Object.values(LPD).some((x) => x === 'Partly done' || x === 'Not done');
-    (_a = document.getElementById('lpReasonBox')) === null || _a === void 0 ? void 0 : _a.toggleAttribute('hidden', !req);
-}
+const overdueWeeks = (name) => planItems(name, PLAN_FROM).filter((x) => x.st === 'overdue'); // kept name: callers only use .length
+const ST_LABEL = { done: 'Done', asked: 'Carry-forward asked', carried: 'Carried forward', overdue: 'Overdue', due: 'This week', later: 'Coming up' };
+/* ---- teacher: the month's plan, one tap per part ---- */
+let LM_M = '';
+let CF = ''; // month on screen · lesson whose carry-forward form is open (std|week)
+const lessonMonth = () => { const ms = planMonths().filter((m) => m >= PLAN_FROM); const cur = todayStr().slice(0, 7); return LM_M || (ms.includes(cur) ? cur : ms[ms.length - 1] || cur); };
+function setLM(d) { const ms = planMonths().filter((m) => m >= PLAN_FROM); const i = ms.indexOf(lessonMonth()) + d; if (ms[i]) {
+    LM_M = ms[i];
+    CF = '';
+    render();
+} }
 function tLessons(u) {
-    var _a;
-    const cur = weekOf(todayStr());
-    const wk = addDays(cur, LW * 7);
-    const plans = plansFor(u.name).filter((p) => p.week === wk).sort(byGrade);
-    LWK = wk;
-    LPLANS = plans;
-    const ups = planUpdatesOf(u.name, wk);
-    ups.forEach((x) => { if (!(x.grade in LPD))
-        LPD[x.grade] = x.status; });
-    const overdue = overdueWeeks(u.name).filter((w) => w !== wk);
-    const late = todayStr() > weekDue(wk);
-    const reasonReq = Object.values(LPD).some((x) => x === 'Partly done' || x === 'Not done');
-    const when = LW === 0 ? 'This week' : LW === -1 ? 'Last week' : LW === 1 ? 'Next week' : `Week of ${fmtD(wk)}`;
-    return pageHead('Lesson plans', 'Your weekly plan from Robobox. Update your progress by Saturday.') +
-        (overdue.length ? `<button class="notice err as-btn" onclick="goWeek('${overdue[0]}')">${ic('alert', 18)}<span><b>${plural(overdue.length, 'week')} not updated</b> — week of ${fmtD(overdue[0])}. Tap to update.</span></button>` : '') +
-        `<section class="card week-nav"><button class="icon-btn" aria-label="Previous week" onclick="setLW(${LW - 1})">${ic('chevL')}</button>
-      <div><b>${when}</b><small>${fmtD(wk)} – ${fmtD(weekDue(wk))}</small></div>
-      <button class="icon-btn" aria-label="Next week" onclick="setLW(${LW + 1})">${ic('chevR')}</button></section>
-    ${progressCard([u.name], LW === 0 ? todayStr() : wk, 'Your progress')}
-    ${plans.length ? plans.map((p) => {
-            const up = ups.find((x) => x.grade === p.grade);
-            return `<article class="card lesson">
-        <div class="lesson-head"><span class="grade-chip">${esc(p.grade)}</span>${up ? badge(up.status, up.status === 'Done' ? 'green' : up.status === 'Not my class' ? 'neutral' : 'amber') : ''}</div>
-        <h3>${esc(p.topic)}</h3>${p.activity ? `<p>${esc(p.activity)}</p>` : ''}
-        ${p.date || p.trainer ? `<p class="lesson-meta">${ic('calendar', 15)}${p.date ? fmtLong(p.date) : ''}${p.date && p.trainer ? ' · ' : ''}${p.trainer ? 'Trainer ' + esc(p.trainer) : ''}</p>` : ''}</article>`;
-        }).join('')
-            : `<div class="card">${empty('book', 'No session this week', plansFor(u.name).length ? 'Your schedule below shows every session.' : "You're not in a training batch yet — Parth or Manish can add you.")}</div>`}
-    ${plans.length && wk <= cur ? `<h2 class="section-title">Weekly progress ${planBadge(planStatus(u.name, wk))}</h2>
-      <section class="card">
-        ${plans.map((p, i) => `<div class="q"><div class="qt"><b>${esc(p.grade)}</b> · ${esc(p.topic)}</div>
-          <div class="rate opts" role="group" aria-label="${esc(p.grade)} progress">${PLAN_STATES.filter((st) => !(p.teachers && st === 'Not my class')).map((st) => `<button class="${st === 'Done' ? 'yes' : st === 'Not done' ? 'no' : st === 'Partly done' ? 'partly' : 'na'}${LPD[p.grade] === st ? ' on' : ''}" aria-pressed="${LPD[p.grade] === st}" onclick="setPlanState(this,${i},'${st}')">${st}</button>`).join('')}</div></div>`).join('')}
-        <div id="lpReasonBox" class="reveal reason-box"${reasonReq ? '' : ' hidden'}><label class="field-l" for="lpReason">What got in the way? <span class="req-tag">Required</span></label>
-          <textarea id="lpReason" rows="3" placeholder="e.g. Exams took the period on Thursday">${esc(((_a = ups[0]) === null || _a === void 0 ? void 0 : _a.reason) || '')}</textarea></div>
-        <p class="err" id="lpReasonErr" role="alert"></p>
-        <button class="btn block cta" onclick="submitPlanUpdate()">${ic('check', 18)}${ups.length ? 'Update progress' : 'Submit weekly update'}</button>
-        <p class="hint">${ups.length ? `Last updated ${fmtD(ups[0].at)}${ups[0].late ? ' — after the deadline' : ''}.` : `Due ${fmtLong(weekDue(wk))}.`}</p>
-      </section>` : plans.length ? `<p class="hint">Progress for this week opens on ${fmtLong(wk)}.</p>` : ''}
-    ${scheduleList(u, wk)}`;
+    const stds = stdsOf(u.name);
+    if (!stds.length || STD_EDIT)
+        return pageHead('Lesson plan', 'Pick every standard you teach. You can change this later.') + stdPicker(stds);
+    const m = lessonMonth();
+    const ms = planMonths().filter((x) => x >= PLAN_FROM);
+    const i = ms.indexOf(m);
+    const items = planItems(u.name, m, m);
+    const done = items.filter((x) => x.st === 'done').length;
+    const carriedIn = planItems(u.name, PLAN_FROM).filter((x) => { var _a; return ((_a = x.mark) === null || _a === void 0 ? void 0 : _a.carry) === 'Approved' && x.mark.to === m; });
+    const late = planItems(u.name, PLAN_FROM).filter((x) => x.st === 'overdue' && x.m < m);
+    const rows = CURRICULUM.filter((r) => r.m === m && stds.includes(r.std)).sort((a, b) => STDS.indexOf(a.std) - STDS.indexOf(b.std));
+    const curWeek = todayStr().slice(0, 7) === m ? Math.min(4, Math.ceil(Number(todayStr().slice(8, 10)) / 7)) : m < todayStr().slice(0, 7) ? 5 : 0;
+    return pageHead('Lesson plan', `Tap <b>Theory</b> or <b>Activity</b> when you've finished it. Standards ${stds.join(', ')} · <button class="link-btn inline" onclick="editStds()">change</button>`) +
+        `<section class="card week-nav"><button class="icon-btn" aria-label="Previous month" onclick="setLM(-1)"${i <= 0 ? ' disabled' : ''}>${ic('chevL')}</button>
+      <div><b>${monthName(m)}</b><small>${done} of ${items.length} done</small></div>
+      <button class="icon-btn" aria-label="Next month" onclick="setLM(1)"${i >= ms.length - 1 ? ' disabled' : ''}>${ic('chevR')}</button></section>
+    <div class="bar lp-bar"><span style="width:${items.length ? Math.round((100 * done) / items.length) : 0}%;background:var(--green)"></span></div>` +
+        (late.length ? `<div class="notice err">${ic('alert', 18)}<span><b>${plural(late.length, 'part')} from earlier months still open.</b> Tick them below, or ask to carry them forward.</span></div>${lessonBlock(u, 'Still open from earlier', late, true)}` : '') +
+        (carriedIn.length ? lessonBlock(u, `Carried forward into ${monthName(m)}`, carriedIn, true) : '') +
+        [1, 2, 3, 4].map((w) => {
+            var _a;
+            const brk = (_a = rows.find((r) => { var _a; return (_a = r.weeks[w - 1]) === null || _a === void 0 ? void 0 : _a.brk; })) === null || _a === void 0 ? void 0 : _a.weeks[w - 1].brk;
+            if (brk)
+                return `<div class="lp-week brk"><b>Week ${w}</b><span>${wkLabel(m, w)} · ${esc(brk)} — no lessons</span></div>`;
+            const its = items.filter((x) => { var _a; return x.week === w && !(((_a = x.mark) === null || _a === void 0 ? void 0 : _a.carry) === 'Approved' && x.st !== 'done'); });
+            const gone = items.filter((x) => { var _a; return x.week === w && ((_a = x.mark) === null || _a === void 0 ? void 0 : _a.carry) === 'Approved' && x.st !== 'done'; });
+            const open = its.filter((x) => x.st !== 'done').length;
+            return `<details class="lp-week"${w === curWeek || (w < curWeek && open) ? ' open' : ''}><summary><b>Week ${w}</b><span>${wkLabel(m, w)}</span>${open ? badge(`${open} to do`, w < curWeek ? 'red' : 'neutral') : badge('All done', 'green')}</summary>
+        ${rows.map((r) => lessonCard(u, r.std, r.module, w, its.filter((x) => x.std === r.std), gone.filter((x) => x.std === r.std))).join('')}</details>`;
+        }).join('');
 }
-// Every session for this teacher, grouped by month; tap one to open its week.
-function scheduleList(u, current) {
-    const ps = plansFor(u.name).slice().sort((a, b) => (a.date || a.week).localeCompare(b.date || b.week));
-    if (!ps.length)
+function lessonBlock(u, title, its, showWhen) {
+    const keys = Array.from(new Set(its.map((x) => `${x.m}|${x.std}|${x.week}`)));
+    return `<h2 class="section-title">${title}</h2>` + keys.map((k) => {
+        const [m, std, w] = k.split('|');
+        const g = its.filter((x) => `${x.m}|${x.std}|${x.week}` === k);
+        return lessonCard(u, std, g[0].module, Number(w), g, [], showWhen ? `${monthName(m)} · Week ${w}` : '');
+    }).join('');
+}
+// One lesson (a standard's week): a big tick per part, and "carry forward" for what's left.
+function lessonCard(u, std, module, w, its, gone, when = '') {
+    if (!its.length && !gone.length)
         return '';
-    let month = '';
-    return `<h2 class="section-title">Your schedule</h2><div class="card list">${ps.map((p) => {
-        const d = p.date || p.week;
-        const m = parseD(d).toLocaleDateString([], { month: 'long', year: 'numeric' });
-        const head = m !== month ? `<p class="list-group">${m}</p>` : '';
-        month = m;
-        const st = planStatus(u.name, p.week);
-        const up = planUpdatesOf(u.name, p.week).find((x) => x.grade === p.grade);
-        return head + `<button class="row-item tap${p.week === current ? ' current' : ''}" onclick="goWeek('${p.week}')">${dateChip(d)}
-      <span class="row-main"><b>${esc(p.topic)}</b><small>${esc(p.grade)}${p.trainer ? ' · ' + esc(p.trainer) : ''}</small></span>
-      <span class="row-end">${up ? badge(up.status, up.status === 'Done' ? 'green' : 'amber') : planBadge(st)}${ic('chevR', 18)}</span></button>`;
-    }).join('')}</div>`;
+    const m = (its[0] || gone[0]).m;
+    const key = `${m}|${std}|${w}`;
+    const left = its.filter((x) => x.st !== 'done' && x.st !== 'asked');
+    return `<article class="lp-card"><div class="lp-head"><span class="grade-chip">Std ${esc(std)}</span><b>${esc(modName(module))}</b>${when ? `<small>${when}</small>` : ''}</div>
+    ${its.map((x) => `<button class="lp-part ${x.st}" aria-pressed="${x.st === 'done'}" onclick="tickPart('${x.m}','${x.std}',${x.week},'${x.part}')"${x.st === 'asked' ? ' disabled' : ''}>
+      <span class="lp-tick" aria-hidden="true">${x.st === 'done' ? ic('check', 18) : ''}</span>
+      <span class="lp-text"><small>${x.part === 'theory' ? 'Theory' : 'Activity'}${x.st === 'done' ? ' · done' : x.st === 'asked' ? ' · carry-forward asked' : x.st === 'overdue' ? ' · overdue' : x.st === 'carried' ? ` · carried to ${monthName(x.mark.to)}` : ''}</small>${esc(x.text)}</span></button>`).join('')}
+    ${gone.map((x) => `<p class="lp-gone">${ic('arrowR', 14)}${x.part === 'theory' ? 'Theory' : 'Activity'} carried to ${monthName(x.mark.to)} (approved by ${esc(x.mark.decidedBy || '')})</p>`).join('')}
+    ${its.filter((x) => { var _a; return ((_a = x.mark) === null || _a === void 0 ? void 0 : _a.carry) === 'Rejected' && x.st !== 'done'; }).map((x) => `<p class="lp-gone no">${x.part === 'theory' ? 'Theory' : 'Activity'}: carry-forward not approved by ${esc(x.mark.decidedBy || '')}</p>`).join('')}
+    ${left.length ? CF === key ? `<div class="lp-cf"><b>Carry forward to ${monthName(nextMonth(m >= todayStr().slice(0, 7) ? m : todayStr().slice(0, 7)))}</b>
+        <div class="picks">${left.map((x) => pick('cfPart', x.part, x.part === 'theory' ? 'Theory' : 'Activity', true)).join('')}</div>
+        <label class="field-l" for="cfWhy">Why can't it be finished? <span class="req-tag">Required</span></label><textarea id="cfWhy" rows="2" placeholder="e.g. School exams took two periods"></textarea>
+        <p class="err" id="cfErr" role="alert"></p>
+        <div class="btn-row"><button class="btn sm" onclick="askCarry('${m}','${std}',${w})">${ic('send', 16)}Send to ${esc(u.mod || 'coordinator')}</button><button class="btn ghost sm" onclick="openCF('')">Cancel</button></div></div>`
+        : `<button class="link-btn lp-cf-open" onclick="openCF('${key}')">Can't finish? Carry forward</button>` : ''}</article>`;
 }
-function submitPlanUpdate() {
+function openCF(k) { CF = k; render(); if (k)
+    setTimeout(() => { var _a; return (_a = document.getElementById('cfWhy')) === null || _a === void 0 ? void 0 : _a.focus(); }, 30); }
+function tickPart(m, std, w, part) {
     const u = SESSION.get();
-    const wk = LWK;
-    const missing = LPLANS.filter((p) => !LPD[p.grade]);
-    if (missing.length) {
-        setErr('lpReasonErr', `Choose a status for ${missing.map((p) => p.grade).join(', ')}.`);
+    const id = pmId(u.name, m, std, w, part);
+    const x = STORE.get('planMarks').find((r) => r.id === id);
+    if (x && x.carry === 'Pending')
         return;
-    }
-    const prev = planUpdatesOf(u.name, wk);
-    const late = !prev.some((x) => !x.late) && todayStr() > weekDue(wk); // editing an on-time update stays on time
-    const needsReason = LPLANS.some((p) => LPD[p.grade] === 'Partly done' || LPD[p.grade] === 'Not done');
-    const reason = needsReason ? $('lpReason').value.trim() : '';
-    if (needsReason && reason.length < 5) {
-        setErr('lpReasonErr', 'Add a reason for what was partly done or not done.');
-        $('lpReason').focus();
-        return;
-    }
-    prev.forEach((x) => STORE.remove('planUpdates', x.id));
-    const at = new Date().toISOString();
-    LPLANS.forEach((p) => STORE.add('planUpdates', { teacher: u.name, week: wk, grade: p.grade, status: LPD[p.grade], reason, at, late }));
-    flash('ok', 'Weekly progress saved — your coordinator can see it.');
+    if ((x === null || x === void 0 ? void 0 : x.state) === 'done') {
+        if (x.carry)
+            STORE.update('planMarks', id, { state: 'carry', doneAt: undefined });
+        else
+            STORE.remove('planMarks', id);
+    } // tap again = undo
+    else if (x)
+        STORE.update('planMarks', id, { state: 'done', doneAt: new Date().toISOString() });
+    else
+        STORE.add('planMarks', { id, teacher: u.name, month: m, std, week: w, part: part, state: 'done', at: new Date().toISOString(), doneAt: new Date().toISOString() });
     render();
 }
-// Last finished week with a plan (or this week if none) — who updated, who didn't.
-function complianceCard(names) {
-    const cur = weekOf(todayStr());
-    const last = addDays(cur, -7);
-    const wk = names.some((n) => planStatus(n, last) !== 'none') ? last : cur;
-    const rows = names.map((n) => ({ n, st: planStatus(n, wk) })).filter((x) => x.st !== 'none');
-    if (!rows.length)
-        return '';
-    const cnt = (k) => rows.filter((x) => x.st === k).length;
-    const missing = rows.filter((x) => x.st === 'overdue' || x.st === 'due');
-    return `<section class="card"><div class="card-head"><b>${ic('book', 18)} Lesson plan updates</b><span class="muted">Week of ${fmtD(wk)}</span></div>
-    <div class="mini-stats"><span><b>${cnt('updated')}</b>on time</span><span><b>${cnt('late')}</b>late</span><span><b>${missing.length}</b>${wk === cur ? 'pending' : 'not updated'}</span></div>
-    ${missing.length ? `<p class="hint">${wk === cur ? 'Pending' : 'Not updated'}: ${missing.map((x) => esc(x.n)).join(', ')}</p>` : ''}</section>`;
+function askCarry(m, std, w) {
+    const u = SESSION.get();
+    const parts = picked('cfPart');
+    const why = $('cfWhy').value.trim();
+    if (!parts.length) {
+        setErr('cfErr', 'Tick what you want to carry forward.');
+        return;
+    }
+    if (why.length < 10) {
+        setErr('cfErr', 'Give the reason — a sentence is enough.');
+        $('cfWhy').focus();
+        return;
+    }
+    const to = nextMonth(m >= todayStr().slice(0, 7) ? m : todayStr().slice(0, 7));
+    const at = new Date().toISOString();
+    parts.forEach((part) => {
+        const id = pmId(u.name, m, std, w, part);
+        const rec = { state: 'carry', reason: why, carry: 'Pending', to, at, decidedBy: undefined, decidedAt: undefined };
+        if (STORE.get('planMarks').some((x) => x.id === id))
+            STORE.update('planMarks', id, rec);
+        else
+            STORE.add('planMarks', { id, teacher: u.name, month: m, std, week: w, part, ...rec });
+    });
+    notify([modKey(u.name)], `Carry-forward request · ${u.name}`, `Std ${std}, ${monthName(m)} week ${w}: ${why}`);
+    CF = '';
+    flash('ok', `Sent to ${u.mod || 'your coordinator'} for approval.`);
+    render();
 }
-function planHistory(name) {
-    const cur = weekOf(todayStr());
-    const weeks = [...new Set(plansFor(name).map((p) => p.week))].filter((w) => w <= cur && planStatus(name, w) !== 'none').sort().reverse().slice(0, 6);
-    if (!weeks.length)
+let STD_EDIT = false;
+function editStds() { STD_EDIT = true; render(); }
+function cancelStds() { STD_EDIT = false; render(); }
+function stdPicker(cur) {
+    return `<section class="card"><div class="picks">${STDS.map((s) => pick('stdPick', s, 'Std ' + s, cur.includes(s))).join('')}</div><p class="err" id="stdErr" role="alert"></p>
+    <button class="btn block cta" onclick="saveStds()">${ic('check', 18)}Save my standards</button>${cur.length ? `<button class="link-btn" onclick="cancelStds()">Cancel</button>` : ''}</section>`;
+}
+function saveStds() {
+    const u = SESSION.get();
+    const stds = picked('stdPick');
+    if (!stds.length) {
+        setErr('stdErr', 'Pick at least one standard.');
+        return;
+    }
+    const p = profileOf('teacher', u.name);
+    if (!p)
+        return;
+    STORE.update('profiles', p.id, { stds });
+    STD_EDIT = false;
+    flash('ok', 'Saved — your lesson plan is below.');
+    render();
+}
+/* ---- coordinator: carry-forward approvals ---- */
+function carryCard(u) {
+    const names = teachersOfMod(u.name).map((t) => t.name);
+    const xs = STORE.get('planMarks').filter((x) => x.carry === 'Pending' && names.includes(x.teacher)).sort((a, b) => a.at.localeCompare(b.at));
+    if (!xs.length)
         return '';
-    return `<h2 class="section-title">Lesson plan updates</h2><div class="card list">${weeks.map((w) => {
-        var _a;
-        const ups = planUpdatesOf(name, w);
-        return `<div class="row-item"><span class="row-ic">${ic('book', 18)}</span>
-    <span class="row-main"><b>Week of ${fmtD(w)}</b><small>${ups.length ? ups.map((x) => `${esc(x.grade)}: ${esc(x.status)}`).join(' · ') : 'No update yet'}</small>${((_a = ups[0]) === null || _a === void 0 ? void 0 : _a.reason) ? `<small>Reason: ${esc(ups[0].reason)}</small>` : ''}</span>
-    <span class="row-end">${planBadge(planStatus(name, w))}</span></div>`;
-    }).join('')}</div>`;
+    const groups = Array.from(new Set(xs.map((x) => `${x.teacher}|${x.month}|${x.std}|${x.week}`)));
+    return `<h2 class="section-title">Carry-forward requests · ${groups.length}</h2>` + groups.map((g) => {
+        const [t, m, std, w] = g.split('|');
+        const its = xs.filter((x) => `${x.teacher}|${x.month}|${x.std}|${x.week}` === g);
+        const row = CURRICULUM.find((r) => r.m === m && r.std === std);
+        return `<section class="card"><div class="card-head"><b>${esc(t)} · Std ${esc(std)}</b><span class="muted">${monthName(m)} wk ${w} → ${monthName(its[0].to || '')}</span></div>
+      <p class="hint" style="margin-top:0">${esc(modName((row === null || row === void 0 ? void 0 : row.module) || ''))} · ${its.map((x) => x.part === 'theory' ? 'Theory' : 'Activity').join(' + ')}</p>
+      <p class="req-note">“${esc(its[0].reason || '')}”</p>
+      <div class="btn-row"><button class="btn sm" onclick="decideCarry('${esc(g)}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideCarry('${esc(g)}',false)">${ic('x', 16)}Not approved</button></div></section>`;
+    }).join('');
+}
+function decideCarry(g, ok) {
+    var _a, _b, _c;
+    const u = SESSION.get();
+    const [t, m, std, w] = g.split('|');
+    if (((_a = STORE.teacher(t)) === null || _a === void 0 ? void 0 : _a.mod) !== u.name)
+        return;
+    const its = STORE.get('planMarks').filter((x) => x.carry === 'Pending' && x.teacher === t && x.month === m && x.std === std && x.week === Number(w));
+    its.forEach((x) => STORE.update('planMarks', x.id, { carry: ok ? 'Approved' : 'Rejected', decidedBy: u.name, decidedAt: new Date().toISOString() }));
+    notify(['teacher:' + t], ok ? 'Carry-forward approved' : 'Carry-forward not approved', `Std ${std}, ${monthName(m)} week ${w}${ok ? ' → ' + monthName(((_b = its[0]) === null || _b === void 0 ? void 0 : _b.to) || '') : ''} · ${u.name}`);
+    flash('ok', ok ? `Approved — it moves to ${monthName(((_c = its[0]) === null || _c === void 0 ? void 0 : _c.to) || '')} for ${t}.` : `Not approved — ${t} sees it as still to do.`);
+    render();
+}
+/* ---- coordinator / leadership views ---- */
+function planRowFor(n) {
+    const m = todayStr().slice(0, 7);
+    const its = planItems(n, m, m);
+    const all = planItems(n, PLAN_FROM);
+    return { n, stds: stdsOf(n), done: its.filter((x) => x.st === 'done').length, total: its.length, overdue: all.filter((x) => x.st === 'overdue').length, carried: all.filter((x) => x.st === 'carried' || x.st === 'asked').length };
+}
+// This month, per teacher: done of planned, overdue, carried. Teachers without standards are named so they get set up.
+function complianceCard(names) {
+    if (!names.length)
+        return '';
+    const rows = names.map(planRowFor);
+    const none = rows.filter((r) => !r.stds.length);
+    const shown = rows.filter((r) => r.stds.length).sort((a, b) => b.overdue - a.overdue || a.done / (a.total || 1) - b.done / (b.total || 1));
+    return `<section class="card"><div class="card-head"><b>${ic('book', 18)} Lesson plan · ${monthName(todayStr().slice(0, 7))}</b><span class="muted">${rows.reduce((s, r) => s + r.overdue, 0)} overdue</span></div>
+    ${shown.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">Done</th><th class="num">Overdue</th><th class="num">Carried</th></tr></thead><tbody>
+      ${shown.slice(0, 40).map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.done}/${r.total}</td><td class="num">${r.overdue || '—'}</td><td class="num">${r.carried || '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${none.length ? `<p class="hint">Haven't picked their standards yet (Lessons tab): ${none.map((r) => esc(r.n)).join(', ')}</p>` : ''}</section>`;
+}
+// Teacher page: this month's progress and what's open.
+function planHistory(name) {
+    const m = todayStr().slice(0, 7);
+    const open = planItems(name, PLAN_FROM).filter((x) => x.st === 'overdue' || x.st === 'asked' || x.st === 'carried');
+    return `<h2 class="section-title">Lesson plan · standards ${esc(stdsOf(name).join(', ') || 'not chosen yet')}</h2>${progressCard([name], todayStr(), monthName(m))}
+    ${open.length ? `<div class="card list">${open.slice(0, 20).map((x) => { var _a; return `<div class="row-item"><span class="row-ic">${ic('book', 18)}</span><span class="row-main"><b>Std ${esc(x.std)} · ${monthName(x.m)} wk ${x.week} · ${x.part === 'theory' ? 'Theory' : 'Activity'}</b><small>${esc(x.text)}</small>${((_a = x.mark) === null || _a === void 0 ? void 0 : _a.reason) ? `<small>Reason: ${esc(x.mark.reason)}</small>` : ''}</span><span class="row-end">${badge(ST_LABEL[x.st], x.st === 'overdue' ? 'red' : 'amber')}</span></div>`; }).join('')}</div>` : ''}`;
 }
 let CTS = 'teachers'; // leadership Teachers tab section
 function setCts(k) { CTS = k; PENDING_DEL = ''; render(); }
-function plansAdmin(u) {
-    const cur = weekOf(todayStr());
-    const weeks = [...new Set(STORE.get('lessons').map((p) => p.week))].sort().reverse();
+function plansAdmin(_u) {
     const all = STORE.get('teachers').map((t) => t.name);
-    return complianceCard(all) + progressCard(all, todayStr(), 'Lesson plan progress · all teachers') +
-        STORE.get('moderators').map((m) => progressCard(teachersOfMod(m).map((t) => t.name), todayStr(), `${esc(m)}'s teachers`)).join('') +
-        (isTop(u) ? `<section class="card"><h3 class="card-title">Load lesson plans</h3>
-      <p class="hint" style="margin-top:0">Download the blank template (or the current plans), fill it in Excel and upload it — or copy the rows <b>Date or week · Batch or grade · Topic · Activity</b> and paste them below. Week is a number (Week 1 = ${fmtD(weekOf(CONFIG.ayStart))}) or any date in that week — a date becomes the session date. Use a batch name (e.g. <b>Batch 01</b>) to schedule that batch's teachers, or a grade for everyone. A plan for the same week and group is replaced.</p>
-      <div class="btn-row"><button class="btn ghost sm" onclick="planTemplate()">${ic('download', 16)}Blank template</button><button class="btn ghost sm" onclick="exportPlans()">${ic('download', 16)}Current plans</button>
-        <button class="btn sm" onclick="$('lpFile').click()">${ic('upload', 16)}Upload Excel</button></div>
-      <input type="file" id="lpFile" accept=".xlsx,.csv" hidden onchange="uploadPlans(this)">
-      <label class="field-l" for="lpPaste">Paste rows</label><textarea id="lpPaste" class="paste" rows="7" placeholder="Week 24&#9;Grade 5&#9;Line follower robot&#9;Build and test with IR sensors"></textarea>
-      <p class="err" id="lpPasteErr" role="alert"></p>
-      <button class="btn block" onclick="loadPlans()">${ic('upload', 18)}Load plans</button></section>` : '') +
-        `<h2 class="section-title">Published weeks</h2><div class="card list">${weeks.length ? weeks.map((w) => {
-            const ps = STORE.get('lessons').filter((p) => p.week === w).sort(byGrade);
-            return `<div class="row-item${isTop(u) ? ' wrap-end' : ''}">${dateChip(w)}<span class="row-main"><b>Week of ${fmtD(w)}${w === cur ? ' · this week' : ''}</b><small>${[...new Set(ps.map((p) => p.topic))].map((t) => `${esc(t)} — ${plural(ps.filter((p) => p.topic === t).length, 'group')}`).join(' · ')}</small></span>${isTop(u) ? `<span class="row-end">${twoTap('wk' + w, `delPlanWeek('${w}')`, 'Remove week')}</span>` : ''}</div>`;
-        }).join('')
-            : empty('book', 'No lesson plans yet', isTop(u) ? 'Paste rows from Excel above.' : 'Plans loaded by Parth or Manish appear here.')}</div>`;
+    return progressCard(all, todayStr(), 'All teachers') + STORE.get('moderators').map((m) => progressCard(teachersOfMod(m).map((t) => t.name), todayStr(), `${esc(m)}'s teachers`)).join('') + complianceCard(all) +
+        `<p class="hint">The plan comes from Robobox's lesson plan Excel (June 2026 – March 2027, standards I–X). October and earlier count as complete. To change the plan, send the updated Excel to be loaded.</p>`;
 }
-function loadPlans() { applyPlans($('lpPaste').value, 'Paste at least one row.'); }
-// Pasted text and uploaded files both end up here as tab-separated rows.
-function applyPlans(text, none) {
-    if (!isTop(SESSION.get()))
-        return;
-    const { plans, errors } = parsePlans(text);
-    if (errors.length) {
-        setErr('lpPasteErr', errors.slice(0, 3).join(' · ') + (errors.length > 3 ? ` · +${errors.length - 3} more` : ''));
-        return;
-    }
-    if (!plans.length) {
-        setErr('lpPasteErr', none);
-        return;
-    }
-    setErr('lpPasteErr', '');
-    const addedAt = new Date().toISOString();
-    // A known batch name inherits that batch's teachers and trainer (looked up before anything is replaced).
-    const batches = {};
-    STORE.get('lessons').forEach((x) => { if (x.teachers)
-        batches[x.grade.toLowerCase()] = x; });
-    plans.forEach((p) => {
-        STORE.get('lessons').filter((x) => x.week === p.week && x.grade === p.grade).forEach((x) => STORE.remove('lessons', x.id));
-        const batch = batches[p.grade.toLowerCase()];
-        STORE.add('lessons', { ...p, addedAt, teachers: batch === null || batch === void 0 ? void 0 : batch.teachers, trainer: batch === null || batch === void 0 ? void 0 : batch.trainer, date: p.date });
+function planProgress(names, from, to) {
+    const r = { done: 0, partly: 0, not: 0, pending: 0 };
+    names.forEach((n) => planItems(n, from.slice(0, 7), to.slice(0, 7)).filter((x) => x.to >= from && x.from <= to).forEach((x) => {
+        r[x.st === 'done' ? 'done' : x.st === 'carried' || x.st === 'asked' ? 'partly' : x.st === 'overdue' ? 'not' : 'pending']++;
+    }));
+    return r;
+}
+function progBar(label, p) {
+    const t = p.done + p.partly + p.not + p.pending;
+    if (!t)
+        return '';
+    const seg = (k, v, l) => v ? `<span class="seg-${k}" style="width:${(v / t) * 100}%" title="${l}: ${v}"></span>` : '';
+    return `<div class="prog"><div class="prog-top"><b>${label}</b><span>${p.done} of ${t} done</span></div>
+    <div class="stack" role="img" aria-label="${label}: ${p.done} done, ${p.partly} carried forward, ${p.not} overdue, ${p.pending} not due yet">${seg('green', p.done, 'Done')}${seg('amber', p.partly, 'Carried forward')}${seg('red', p.not, 'Overdue')}${seg('none', p.pending, 'Not due yet')}</div>
+    <div class="legend tight"><span><i class="seg-green"></i><b>${p.done}</b>Done</span><span><i class="seg-amber"></i><b>${p.partly}</b>Carried</span><span><i class="seg-red"></i><b>${p.not}</b>Overdue</span><span><i class="seg-none"></i><b>${p.pending}</b>Not due yet</span></div></div>`;
+}
+// This week's parts + this month's parts (Theory and Activity counted separately).
+function progressCard(names, day = todayStr(), title = 'Lesson plan progress') {
+    const m = day.slice(0, 7);
+    const w = Math.min(4, Math.ceil(Number(day.slice(8, 10)) / 7));
+    const bars = progBar(`Week ${w} · ${wkLabel(m, w)}`, planProgress(names, wkStart(m, w), wkEnd(m, w))) + progBar(monthName(m), planProgress(names, m + '-01', lastDayOf(m)));
+    return bars ? `<section class="card"><h3 class="card-title">${title}</h3>${bars}</section>` : '';
+}
+function sessionsOf(name, from, to) {
+    return planItems(name, from.slice(0, 7), to.slice(0, 7)).filter((x) => x.from >= from.slice(0, 10) && x.from <= to)
+        .map((x) => { var _a, _b; return ({ std: x.std, module: modName(x.module), week: x.week, part: x.part === 'theory' ? 'Theory' : 'Activity', text: x.text, date: x.from, st: ST_LABEL[x.st], reason: ((_a = x.mark) === null || _a === void 0 ? void 0 : _a.reason) || '', at: ((_b = x.mark) === null || _b === void 0 ? void 0 : _b.doneAt) || '' }); });
+}
+// A module = a standard's module in a month. Completed when all its parts are done; in progress once any is done.
+function modulesOf(name, from, to) {
+    const its = planItems(name, from.slice(0, 7), to.slice(0, 7));
+    const keys = Array.from(new Set(its.map((x) => `${x.std}|${x.module}`)));
+    return keys.map((k) => {
+        const g = its.filter((x) => `${x.std}|${x.module}` === k);
+        const done = g.filter((x) => x.st === 'done').length;
+        return { name: `Std ${k.split('|')[0]} · ${modName(k.split('|')[1])}`, sessions: g.length, done, status: done === g.length ? 'Completed' : done || g.some((x) => x.st === 'carried' || x.st === 'asked') ? 'In progress' : 'Not started' };
     });
-    const weeks = new Set(plans.map((p) => p.week)).size;
-    flash('ok', `Loaded ${plural(plans.length, 'plan')} across ${plural(weeks, 'week')}.`);
-    render();
-}
-function delPlanWeek(wk) { STORE.get('lessons').filter((p) => p.week === wk).forEach((p) => STORE.remove('lessons', p.id)); PENDING_DEL = ''; flash('ok', `Week of ${fmtD(wk)} removed.`); render(); }
-const PLAN_HEAD = ['Date or week', 'Batch or grade', 'Topic', 'Activity / objective'];
-function planTemplate() { downloadXLSX('robobox-lesson-plan-template.xlsx', [PLAN_HEAD], 'Lesson plans'); }
-// Same columns as the template, so Parth can edit this file and upload it back.
-function exportPlans() {
-    const rows = STORE.get('lessons').slice().sort((a, b) => (a.date || a.week).localeCompare(b.date || b.week) || byGrade(a, b))
-        .map((p) => [p.date || p.week, p.grade, p.topic, p.activity]);
-    downloadXLSX(`robobox-lesson-plans-${todayStr()}.xlsx`, [PLAN_HEAD, ...rows], 'Lesson plans');
-}
-async function uploadPlans(input) {
-    var _a;
-    const f = (_a = input.files) === null || _a === void 0 ? void 0 : _a[0];
-    input.value = '';
-    if (!f)
-        return;
-    try {
-        const rows = /\.xlsx$/i.test(f.name) ? xlsxRows(await unzipXml(await f.arrayBuffer())) : (await f.text()).split(/\r?\n/).map((l) => l.split(l.includes('\t') ? '\t' : ','));
-        // Typed dates arrive as Excel day serials; small numbers stay week numbers.
-        const cell = (c, i) => i === 0 && /^\d{5}(\.\d+)?$/.test(c.trim()) ? excelDate(Number(c)) : c.replace(/[\t\r\n]+/g, ' ');
-        applyPlans(rows.map((r) => r.map(cell).join('\t')).join('\n'), `${f.name} has no plan rows under the header.`);
-    }
-    catch (e) {
-        setErr('lpPasteErr', `Couldn't read ${f.name} — save it as .xlsx and try again.`);
-    }
 }
 /* ================= MY PROFILE + BIRTHDAYS ================= */
 const mustProfile = (u) => u.role === 'teacher' || u.role === 'mod'; // can't use the app until saved
@@ -1735,7 +1738,7 @@ function profileView(u, gate) {
         PF_SELFIE = (p === null || p === void 0 ? void 0 : p.selfie) || '';
     const field = (id, label, val, extra) => `<label class="field-l" for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${extra}><p class="err" id="${id}Err" role="alert"></p>`;
     return (gate ? '' : backLink('Back', 'closeProfile()')) +
-        pageHead('My profile', gate ? `Welcome, ${esc(titleCase(u.name))}. Complete your profile to start using the portal — it takes a minute.` : 'Keep your details up to date.') +
+        pageHead('My profile', gate ? `Welcome, ${esc(modName(u.name))}. Complete your profile to start using the portal — it takes a minute.` : 'Keep your details up to date.') +
         `<section class="card">
       <span class="field-l">Photo</span>
       <div class="selfie"><span class="selfie-pv" id="pfPreview">${PF_SELFIE ? `<img src="${PF_SELFIE}" alt="Your photo">` : ic('camera', 32)}</span>
@@ -1743,7 +1746,7 @@ function profileView(u, gate) {
           <button class="btn ghost sm" onclick="$('pfPhoto').click()">${ic('image', 16)}Choose from library</button></div></div>
       <input type="file" id="pfCam" accept="image/*" capture="user" hidden onchange="pickSelfie(this)">
       <input type="file" id="pfPhoto" accept="image/*" hidden onchange="pickSelfie(this)"><p class="err" id="pfPhotoErr" role="alert"></p>
-      ${field('pfName', 'Full name', (p === null || p === void 0 ? void 0 : p.fullName) || titleCase(u.name), 'autocomplete="name" placeholder="First and last name"')}
+      ${field('pfName', 'Full name', (p === null || p === void 0 ? void 0 : p.fullName) || modName(u.name), 'autocomplete="name" placeholder="First and last name"')}
       ${field('pfEdu', 'Education', (p === null || p === void 0 ? void 0 : p.education) || h.education || '', 'placeholder="e.g. B.Tech, Electronics"')}
       ${field('pfBday', 'Birthday', (p === null || p === void 0 ? void 0 : p.birthday) || '', `type="date" max="${todayStr()}"`)}
       ${field('pfLoc', 'Location', (p === null || p === void 0 ? void 0 : p.location) || h.location || '', 'autocomplete="address-level2" placeholder="Area, city — e.g. Dombivli, Thane"')}
@@ -1939,41 +1942,6 @@ async function setSchoolHere(id) {
         flash('err', e.message);
     }
 }
-// Sessions for these teachers in [from, to] (by session date, or week Monday), by their latest status.
-function planProgress(names, from, to) {
-    const r = { done: 0, partly: 0, not: 0, pending: 0 };
-    names.forEach((n) => plansFor(n).forEach((p) => {
-        var _a;
-        const d = p.date || p.week;
-        if (d < from || d > to)
-            return;
-        const st = (_a = planUpdatesOf(n, p.week).find((x) => x.grade === p.grade)) === null || _a === void 0 ? void 0 : _a.status;
-        if (st === 'Not my class')
-            return;
-        r[st === 'Done' ? 'done' : st === 'Partly done' ? 'partly' : st === 'Not done' ? 'not' : 'pending']++;
-    }));
-    return r;
-}
-function progBar(label, p) {
-    const t = p.done + p.partly + p.not + p.pending;
-    if (!t)
-        return '';
-    const seg = (k, v, l) => v ? `<span class="seg-${k}" style="width:${(v / t) * 100}%" title="${l}: ${v}"></span>` : '';
-    return `<div class="prog"><div class="prog-top"><b>${label}</b><span>${Math.round((p.done / t) * 100)}% done</span></div>
-    <div class="stack" role="img" aria-label="${label}: ${p.done} done, ${p.partly} partly done, ${p.not} not done, ${p.pending} not updated">${seg('green', p.done, 'Done')}${seg('amber', p.partly, 'Partly done')}${seg('red', p.not, 'Not done')}${seg('none', p.pending, 'Not updated')}</div>
-    <div class="legend tight"><span><i class="seg-green"></i><b>${p.done}</b>Done</span><span><i class="seg-amber"></i><b>${p.partly}</b>Partly</span><span><i class="seg-red"></i><b>${p.not}</b>Not done</span><span><i class="seg-none"></i><b>${p.pending}</b>Not updated</span></div></div>`;
-}
-// Week bar + calendar-month bar around `day` (defaults to today). Empty when there are no sessions.
-function progressCard(names, day = todayStr(), title = 'Lesson plan progress') {
-    const wk = weekOf(day);
-    // No sessions this month yet (e.g. a gap in the schedule) → show the latest month that had any.
-    const dates = names.flatMap((n) => plansFor(n).map((p) => p.date || p.week)).sort();
-    const mday = dates.some((d) => d.slice(0, 7) === day.slice(0, 7)) ? day : dates.filter((d) => d <= day).pop() || day;
-    const m0 = mday.slice(0, 8) + '01';
-    const m1 = isoLocal(new Date(Number(mday.slice(0, 4)), Number(mday.slice(5, 7)), 0));
-    const bars = progBar(`Week of ${fmtD(wk)}`, planProgress(names, wk, addDays(wk, 6))) + progBar(parseD(mday).toLocaleDateString([], { month: 'long', year: 'numeric' }), planProgress(names, m0, m1));
-    return bars ? `<section class="card"><h3 class="card-title">${title}</h3>${bars}</section>` : '';
-}
 /* ================= OPERATIONS: component request fulfilment ================= */
 // Fulfilment KPI. ponytail: SLA = CONFIG.opsSlaDays calendar days from request to fulfilment; tune with Robobox.
 function opsKpi(rs) {
@@ -2073,7 +2041,7 @@ function mTeachers(u) {
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
     return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
-        visitTargetCard(u) + timingsCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
+        visitTargetCard(u) + timingsCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
         `<div class="card list" id="tList">${ts.map((t) => {
             const rag = teacherRag(t.name);
             const lv = leaveOn(t.name);
@@ -2129,7 +2097,7 @@ function teacherDetail(u, name) {
         pageHead(esc(name), esc(schoolsOfTeacher(t).map((s) => s.name).join(', ')) + (u.role === 'ceo' ? ` · Coordinator ${esc(t.mod)}` : '')) +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
-        perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + timingNow(name) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + progressCard([name]) + planHistory(name) +
+        perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + timingNow(name) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + planHistory(name) +
         (u.role === 'mod' || isTop(u) ? `<button class="btn ghost block" onclick="reportTeacher('${esc(name)}')">${ic('download', 18)}Download ${esc(name)}'s Excel — everything</button>` : '') +
         (u.role === 'mod' ? `<h2 class="section-title">Tasks</h2>
       <section class="card"><label class="field-l" for="tkTitle">Assign a task</label><input id="tkTitle" placeholder="e.g. Submit Module 3 lesson plan">
@@ -2453,7 +2421,7 @@ function cTeachers(u) {
     if (CTS === 'profiles' && canSeeProfiles(u))
         return pageHead('Teachers', 'Profiles of every teacher and coordinator, and upcoming birthdays.', `<button class="btn ghost sm" onclick="reportProfiles()">${ic('download', 16)}Profiles</button>`) + tabs + profilesAdmin();
     if (CTS === 'plans')
-        return pageHead('Teachers', 'Weekly lesson plans and who has updated their progress.') + tabs + plansAdmin(u);
+        return pageHead('Teachers', 'Lesson plan progress — Theory and Activity ticked separately, by standard.') + tabs + plansAdmin(u);
     return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.', `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
         tabs + searchBox('tTable', 'Search teacher or coordinator') +
         `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th>Coordinator</th><th class="num">Visits</th><th class="num">Score</th><th class="num">Growth</th><th>Status</th></tr></thead><tbody id="tTable">
@@ -2703,7 +2671,7 @@ async function downloadBackup() {
     triggerDownload(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }), `robobox-backup-${todayStr()}.json`);
 }
 const STORE_COLLS = {
-    attendance: 'Attendance', modCheckins: 'Coordinator check-ins', feedback: 'Reviews', leaves: 'Leave', planUpdates: 'Lesson updates',
+    attendance: 'Attendance', modCheckins: 'Coordinator check-ins', feedback: 'Reviews', leaves: 'Leave', planMarks: 'Lesson progress', planUpdates: 'Lesson updates (old)',
     lessons: 'Lesson plans', requests: 'Requests', tasks: 'Tasks', profiles: 'Profiles', members: 'Added members', events: 'School events',
     notices: 'Official updates', holidays: 'Holidays', materials: 'Library', plans: 'Visit plans', visitReasons: 'Visit reasons', schools: 'Schools', teachers: 'Teachers',
 };
@@ -3035,23 +3003,6 @@ function trackerCard(names, title) {
       ${rows.slice(0, 15).map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.i}</td><td class="num">${r.o}</td></tr>`).join('')}</tbody></table></div>${rows.length > 15 ? `<p class="hint">+${rows.length - 15} more in the Excel download.</p>` : ''}` : ''}
   </section>`;
 }
-function sessionsOf(name, from, to) {
-    return plansFor(name).map((p) => {
-        const up = planUpdatesOf(name, p.week).find((x) => x.grade === p.grade);
-        return { p, date: p.date || p.week, st: up ? up.status : 'Not updated', reason: (up === null || up === void 0 ? void 0 : up.reason) || '', at: (up === null || up === void 0 ? void 0 : up.at) || '' };
-    })
-        .filter((s) => s.date >= from && s.date <= to && s.st !== 'Not my class').sort((a, b) => a.date.localeCompare(b.date));
-}
-// A module = a lesson topic. Completed when every session up to `to` is done; in progress once any is done or partly done.
-function modulesOf(name, from, to) {
-    const all = sessionsOf(name, '0000-01-01', to);
-    const touched = new Set(all.filter((s) => s.date >= from).map((s) => s.p.topic));
-    return Array.from(touched).map((t) => {
-        const ss = all.filter((s) => s.p.topic === t);
-        const done = ss.filter((s) => s.st === 'Done').length;
-        return { name: t, sessions: ss.length, done, status: done === ss.length ? 'Completed' : done || ss.some((s) => s.st === 'Partly done') ? 'In progress' : 'Not started' };
-    });
-}
 /* ================= monthly summary (printable → Save as PDF) ================= */
 function printDoc(html) {
     let el = document.getElementById('print');
@@ -3118,10 +3069,10 @@ function teacherMonthHtml(name, month) {
     return rpHead('Monthly summary', ((_a = profileOf('teacher', name)) === null || _a === void 0 ? void 0 : _a.fullName) || name, `Teacher · ${schoolsOfTeacher(t).map((s) => schoolLabel(s.name)).join(', ')} · Coordinator ${t.mod}`, month) +
         `<h2>Attendance</h2>${rpKpis([['Working days', a.workdays], ['Present', a.present], ['Late', a.late], ['No sign-in', a.absent], ['No sign-out', a.noOut], ['On leave', a.leave], ['Avg delay (min)', a.avgDelay]])}
     ${rpTable(['Date', 'In', 'Out', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) : 'Not signed out', r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
-    <h2>Classes</h2>${rpKpis([['Sessions planned', ss.length], ['Classes taken', c('Done')], ['Partly done', c('Partly done')], ['Not done', c('Not done')], ['Not updated', c('Not updated')], ['% done', ss.length ? Math.round((100 * c('Done')) / ss.length) + '%' : '—']])}
+    <h2>Classes</h2>${rpKpis([['Lesson parts planned', ss.length], ['Done', c('Done')], ['Carried forward', c('Carried forward') + c('Carry-forward asked')], ['Overdue', c('Overdue')], ['Not due yet', c('This week') + c('Coming up')], ['% done', ss.length ? Math.round((100 * c('Done')) / ss.length) + '%' : '—']])}
     <h2>Modules</h2>${rpKpis([['Completed', mods.filter((m) => m.status === 'Completed').length], ['In progress', mods.filter((m) => m.status === 'In progress').length], ['Not started', mods.filter((m) => m.status === 'Not started').length]])}
     ${rpTable(['Module', 'Status', 'Sessions done'], mods.map((m) => [m.name, m.status, `${m.done} of ${m.sessions}`]), 'No modules scheduled this month.')}
-    ${rpTable(['Date', 'Batch', 'Topic', 'Status', 'Reason'], ss.map((s) => [fmtD(s.date), s.p.grade, s.p.topic, s.st, s.reason]), 'No sessions this month.')}
+    ${rpTable(['Week', 'Std', 'Part', 'Lesson', 'Status', 'Reason'], ss.map((s) => [`Wk ${s.week}`, s.std, s.part, s.text, s.st, s.reason]), 'No lessons this month.')}
     <h2>Coordinator visits</h2>${rpTable(['Date', 'Coordinator', 'School', 'Standards', 'Modules'], visits.map((f) => [fmtD(f.date), f.mod, schoolLabel(schoolName(f.school)), f.grade, f.module]), 'No visits this month.')}
     ${covers.length ? `<h2>School changes</h2>${rpTable(['School', 'From', 'To', 'Reason'], covers.map((x) => [schoolLabel(schoolName(x.school)), fmtD(x.from), fmtD(x.to), x.reason]))}` : ''}
     <h2>Leave</h2>${rpTable(['Type', 'From', 'To', 'Status'], leaves.map((l) => [l.type, fmtD(l.from), fmtD(l.to), l.status]), 'No leave this month.')}
@@ -3155,10 +3106,10 @@ function coordMonthHtml(mod, month) {
 function teacherBook(names, filename) {
     const today = todayStr(), month = today.slice(0, 7);
     const qids = CONFIG.pillars.flatMap((p) => p.q.map((q) => q[0]));
-    const summary = [['Teacher', 'Full name', 'Coordinator', 'Schools', 'Grades', 'Phone', 'Sessions to date', 'Classes taken', 'Partly done', 'Not done', 'Not updated', '% done', 'Modules completed', 'Modules in progress',
+    const summary = [['Teacher', 'Full name', 'Coordinator', 'Schools', 'Grades', 'Phone', 'Standards', 'Lesson parts to date', 'Done', 'Carried forward', 'Overdue', 'Not due yet', '% done', 'Modules completed', 'Modules in progress',
             'Visits', 'Avg score', 'Latest RAG', 'Growth', 'Avg delay (min)', `Present (${monthName(month)})`, `No sign-in (${monthName(month)})`, `No sign-out (${monthName(month)})`, 'Open requests']];
-    const lessons = [['Teacher', 'Date', 'Week', 'Batch', 'Topic (module)', 'Activity', 'Status', 'Reason', 'Updated at']];
-    const modules = [['Teacher', 'Module', 'Sessions to date', 'Done', 'Status']];
+    const lessons = [['Teacher', 'Week starting', 'Week', 'Std', 'Module', 'Part', 'Lesson', 'Status', 'Reason', 'Done at']];
+    const modules = [['Teacher', 'Module', 'Lesson parts', 'Done', 'Status']];
     const att = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Late (min)', 'Left early (min)', 'School in', 'School out', 'Distance in (m)']];
     const reviews = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Modules', 'Students', 'Score', 'RAG', 'Independent?', 'Improvement area', 'Action', 'Observation', 'Action plan', 'Next visit', ...qids, ...CONFIG.critical.map((c) => c[0])]];
     const leave = [['Teacher', 'Type', 'From', 'To', 'Reason', 'Status', 'Decided by']];
@@ -3176,11 +3127,11 @@ function teacherBook(names, filename) {
         const r = teacherRag(n);
         const g = teacherGrowth(n);
         const a = attMonth(n, month);
-        summary.push([n, ((_a = profileOf('teacher', n)) === null || _a === void 0 ? void 0 : _a.fullName) || '', t.mod, schoolsOfTeacher(t).map((s) => s.name).join(', '), (t.grades || []).join(', '), t.phone || '', ss.length, c('Done'), c('Partly done'), c('Not done'), c('Not updated'),
+        summary.push([n, ((_a = profileOf('teacher', n)) === null || _a === void 0 ? void 0 : _a.fullName) || '', t.mod, schoolsOfTeacher(t).map((s) => s.name).join(', '), (t.grades || []).join(', '), t.phone || '', stdsOf(n).join(', '), ss.length, c('Done'), c('Carried forward') + c('Carry-forward asked'), c('Overdue'), c('This week') + c('Coming up'),
             ss.length ? Math.round((100 * c('Done')) / ss.length) : '', ms.filter((m) => m.status === 'Completed').length, ms.filter((m) => m.status === 'In progress').length,
             r.visits, r.avg != null ? r.avg.toFixed(2) : '', r.key === 'none' ? 'Unrated' : r.key, g != null ? g.toFixed(2) : '', avgLate(n), `${a.present}/${a.workdays}`, a.absent, a.noOut,
             STORE.get('requests').filter((q) => q.teacher === n && reqStatus(q) !== 'Fulfilled').length]);
-        ss.forEach((s) => lessons.push([n, s.date, s.p.week, s.p.grade, s.p.topic, s.p.activity, s.st, s.reason, s.at ? s.at.slice(0, 16).replace('T', ' ') : '']));
+        ss.forEach((s) => lessons.push([n, s.date, s.week, s.std, s.module, s.part, s.text, s.st, s.reason, s.at ? s.at.slice(0, 16).replace('T', ' ') : '']));
         ms.forEach((m) => modules.push([n, m.name, m.sessions, m.done, m.status]));
         const start = trackFrom(n);
         const recs = teacherAtt(n);
