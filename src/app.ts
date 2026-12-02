@@ -2353,7 +2353,7 @@ const rpTable = (head: string[], rows: unknown[][], empty = 'Nothing this month.
 const rpKpis = (xs: [string, unknown][]) => `<div class="rp-kpis">${xs.map(([l, v]) => `<div><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>`;
 const rpHead = (title: string, who: string, sub: string, month: string) => `<header class="rp-head"><img src="assets/logo.webp" alt="The Robobox"><div><h1>${esc(title)} · ${esc(monthName(month))}</h1><p><b>${esc(who)}</b> · ${esc(sub)}</p></div></header>`;
 // Attendance numbers for one teacher in one whole calendar month (home ring, reports, Excel).
-// workdays = every day of the month they're due at school (their timings or Mon–Sat) minus company holidays, plus any
+// workdays = every Monday–Saturday of the month minus company holidays, plus any
 // other day they actually checked in — so present can never exceed it. Leave stays in: it's their choice, shown on its own.
 function attMonth(name: string, month: string) {
   const start = trackFrom(name); const today = todayStr(); const ds = daysIn(month);
@@ -2515,13 +2515,14 @@ function delAssign(id: string): void { STORE.remove('assignments', id); PENDING_
 
 /* ================= school timings: a teacher's Mon–Sat in/out times, approved by their coordinator ================= */
 // An approved timing applies from its month onward, until a later month's timing is approved.
-// Before any is approved: CONFIG.expectedStart on CONFIG.workDays. A day left blank = no class that day.
+// Before any is approved: CONFIG.expectedStart. Working days are always CONFIG.workDays (Mon–Sat) — timings only set the times.
 const WEEK: [number, string][] = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday']];
 const timingFor = (name: string, iso: string) => STORE.get('timings').filter((t) => t.teacher === name && t.status === 'Approved' && t.month <= iso.slice(0, 7))
   .sort((a, b) => b.month.localeCompare(a.month) || (b.decidedAt || '').localeCompare(a.decidedAt || ''))[0];
 const slotFor = (name: string, iso: string): TimeSlot | undefined => timingFor(name, iso)?.days[String(parseD(iso).getDay())];
-function worksOn(name: string, iso: string): boolean { const t = timingFor(name, iso); return t ? !!t.days[String(parseD(iso).getDay())]?.in : CONFIG.workDays.includes(parseD(iso).getDay()); }
-const expectedIn = (name: string, iso: string) => timingFor(name, iso) ? slotFor(name, iso)?.in || '' : CONFIG.expectedStart;
+// Every teacher is due Mon–Sat in every month; only leave (shown on its own) and company holidays change that.
+function worksOn(_name: string, iso: string): boolean { return CONFIG.workDays.includes(parseD(iso).getDay()); }
+const expectedIn = (name: string, iso: string) => (timingFor(name, iso) && slotFor(name, iso)?.in) || CONFIG.expectedStart;
 const minsAfter = (iso: string, hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); const t = new Date(iso); const e = new Date(t); e.setHours(h, m, 0, 0); return Math.round((t.getTime() - e.getTime()) / 60000); };
 const earlyMins = (name: string, iso: string) => { const out = slotFor(name, iso.slice(0, 10))?.out; return out ? Math.max(0, -minsAfter(iso, out)) : 0; };
 const slotText = (s?: TimeSlot) => s && s.in ? `${schoolLabel(schoolName(s.school))} ${s.in}–${s.out}` : 'No class';
@@ -2541,16 +2542,15 @@ function timingCard(u: User): string {
       return `<div class="tm-row"><b>${label}</b>
         ${schools.length > 1 ? `<select id="tmS${d}" aria-label="${label} school">${schools.map((x) => `<option value="${x.id}"${s?.school === x.id ? ' selected' : ''}>${esc(schoolLabel(x.name))}</option>`).join('')}</select>` : `<input type="hidden" id="tmS${d}" value="${schools[0]?.id || ''}">`}
         <span class="tm-times"><input type="time" id="tmI${d}" value="${s?.in || ''}" aria-label="${label} in time"><span aria-hidden="true">–</span><input type="time" id="tmO${d}" value="${s?.out || ''}" aria-label="${label} out time"></span></div>`; }).join('')}</div>
-    <p class="hint">Leave both times empty on a day you have no class.</p><p class="err" id="tmErr" role="alert"></p>
+    <p class="hint">Fill in all six days, Monday to Saturday.</p><p class="err" id="tmErr" role="alert"></p>
     <button class="btn block" onclick="saveTiming()">${ic('send', 18)}Send to ${esc(t.mod)} for approval</button></section>`;
 }
 function saveTiming(): void {
   const u = SESSION.get()!; const t = STORE.teacher(u.name)!; const month = $('tmMonth').value || todayStr().slice(0, 7);
   const days: Record<string, TimeSlot> = {}; let bad = '';
   WEEK.forEach(([d, label]) => { const i = $('tmI' + d).value, o = $('tmO' + d).value;
-    if (!i && !o) return; if (!i || !o) bad = bad || `${label}: add both the in and the out time.`; else if (o <= i) bad = bad || `${label}: the out time must be after the in time.`;
+    if (!i || !o) bad = bad || `${label}: add both the in and the out time.`; else if (o <= i) bad = bad || `${label}: the out time must be after the in time.`;
     days[String(d)] = { school: $('tmS' + d).value, in: i, out: o }; });
-  if (!bad && !Object.keys(days).length) bad = 'Add the times for at least one day.';
   setErr('tmErr', bad); if (bad) return;
   // One live submission per month: a new one replaces an earlier pending or rejected one.
   STORE.get('timings').filter((x) => x.teacher === u.name && x.month === month && x.status !== 'Approved').forEach((x) => STORE.remove('timings', x.id!));
