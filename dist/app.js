@@ -3089,7 +3089,7 @@ const rpTable = (head, rows, empty = 'Nothing this month.') => rows.length
 const rpKpis = (xs) => `<div class="rp-kpis">${xs.map(([l, v]) => `<div><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>`;
 const rpHead = (title, who, sub, month) => `<header class="rp-head"><img src="assets/logo.webp" alt="The Robobox"><div><h1>${esc(title)} · ${esc(monthName(month))}</h1><p><b>${esc(who)}</b> · ${esc(sub)}</p></div></header>`;
 // Attendance numbers for one teacher in one whole calendar month (home ring, reports, Excel).
-// workdays = every day of the month they're due at school (their timings or Mon–Fri), minus holidays and approved
+// workdays = every day of the month they're due at school (their timings or Mon–Sat), minus holidays and approved
 // leave, plus any other day they actually checked in — so present can never exceed it. Future days count as due.
 function attMonth(name, month) {
     const start = trackFrom(name);

@@ -5,7 +5,7 @@ const CONFIG: AppConfig = {
   fenceBySchool: {}, // per-school radius, e.g. { s21: 300 }, where a campus needs more than geofenceMeters
   expectedStart: '08:00', // school reporting time; lateness is measured from here. Per-school if timings vary.
   opsSlaDays: 3, // ponytail: target days from request to fulfilment for the Operations KPI — confirm with Robobox.
-  workDays: [1, 2, 3, 4, 5], // Mon–Fri (0 = Sunday). Days outside this are never counted as absent.
+  workDays: [1, 2, 3, 4, 5, 6], // Mon–Sat (0 = Sunday). Days outside this are never counted as absent.
   ayStart: '2026-06-15',
   visitsFrom: '2026-11', // first month the 1-visit-per-school target is tracked; earlier months never ask for a reason // Monday of 'Week 1' when lesson plans are numbered by week — confirm the AY start.
   leaders: [
