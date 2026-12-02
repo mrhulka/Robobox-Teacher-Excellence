@@ -10,10 +10,10 @@ const CONFIG = {
     ayStart: '2026-06-15',
     visitsFrom: '2026-11', // first month the 1-visit-per-school target is tracked; earlier months never ask for a reason // Monday of 'Week 1' when lesson plans are numbered by week — confirm the AY start.
     leaders: [
-        { name: 'Parth', title: 'CEO', top: true, full: true, profiles: true, backup: true },
-        { name: 'Manish', title: 'Head, Teacher Network', top: true, full: true },
+        { name: 'Parth', title: 'CEO', top: true, full: true, profiles: true, backup: true, posts: true },
+        { name: 'Manish', title: 'Head, Teacher Network', top: true, full: true, posts: true },
         // Outsight team: Parth's full view, but no approvals or decisions.
-        { name: 'Sajesh', title: 'Outsight team', top: false, full: true, profiles: true, tester: true },
+        { name: 'Sajesh', title: 'Outsight team', top: false, full: true, profiles: true, tester: true, posts: true },
         { name: 'Yash', title: 'Outsight team', top: false, full: true, profiles: true },
     ],
     // Live project kits — from Robobox_Kits.xlsx, sheet 'ROBOBOX KIT'. [component, standard kit qty]
@@ -173,7 +173,7 @@ const CONFIG = {
 // They get their own school, so no real coordinator's schools or teachers move. Password = the name, as for everyone.
 // Test accounts use simulated GPS (always "at the school"), and the test teachers get their own lesson schedule.
 const TEST_NAMES = ['Test Teacher', 'Test Teacher 2', 'Test Coordinator', 'Test Operations', 'Test Leader'];
-CONFIG.leaders.push({ name: 'Test Leader', title: 'Leadership (test)', top: true, full: true, profiles: true });
+CONFIG.leaders.push({ name: 'Test Leader', title: 'Leadership (test)', top: true, full: true, profiles: true, posts: true });
 SEED.moderators.push('Test Coordinator');
 SEED.schools.push({ id: 'test', name: 'ROBOBOX TEST SCHOOL', mod: 'Test Coordinator', mapLink: '', locNote: 'Test only', lat: 19.0760, lng: 72.8777, teachers: [] }, { id: 'test2', name: 'ROBOBOX TEST SCHOOL 2', mod: 'Test Coordinator', mapLink: '', locNote: 'Test only', lat: 19.0822, lng: 72.8851, teachers: [] });
 SEED.teachers.push({ name: 'Test Teacher', mod: 'Test Coordinator', schools: ['test'], grades: ['Grade 3', 'Grade 4'] }, { name: 'Test Teacher 2', mod: 'Test Coordinator', schools: ['test2', 'test'], grades: ['Grade 5'] });

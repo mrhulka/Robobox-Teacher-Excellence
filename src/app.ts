@@ -917,7 +917,10 @@ async function openFile(id: string): Promise<void> {
 /* ================= UPDATES: official comms, holidays, school events, library ================= */
 let UPD: 'official' | 'events' | 'library' = 'official';
 let PENDING_DEL = ''; // two-tap delete — avoids native confirm(), which sandboxed previews block
-const canComms = (u: User) => u.role === 'hr'; // HR publishes official updates, holidays and the library
+// Official updates and the library: HR, coordinators, and leaders with posts (Parth, Manish, Sajesh).
+const canComms = (u: User) => u.role === 'hr' || u.role === 'mod' || (u.role === 'ceo' && !!leaderOf(u.name)?.posts);
+// Pin or delete anyone's post, and keep the holiday list (it changes everyone's working days): HR, Parth and Manish.
+const canManage = (u: User) => u.role === 'hr' || isTop(u);
 function setUpd(k: string): void { UPD = k as typeof UPD; PENDING_DEL = ''; render(); }
 function openOfficial(): void { UPD = 'official'; go('upd'); }
 const seenKey = (u: User) => `robobox_seen_${u.role}_${u.name}`;
@@ -940,7 +943,7 @@ function updatesView(u: User): string {
     (UPD === 'official' ? officialInner(u) : UPD === 'events' ? eventsInner(u) : libraryInner(u));
 }
 function officialInner(u: User): string {
-  const can = canComms(u); const today = todayStr(); const year = today.slice(0, 4);
+  const can = canComms(u); const boss = canManage(u); const today = todayStr(); const year = today.slice(0, 4);
   const notices = STORE.get('notices').slice().sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.createdAt.localeCompare(a.createdAt));
   const hols = STORE.get('holidays').filter((h) => h.date.slice(0, 4) >= year).sort((a, b) => a.date.localeCompare(b.date));
   const next = hols.find((h) => h.date >= today);
@@ -955,20 +958,20 @@ function officialInner(u: User): string {
     `<h2 class="section-title">Official communications</h2>
     ${notices.length ? notices.map((n) => `<article class="card notice-card${n.pinned ? ' pinned' : ''}">
       <div class="nc-head"><span class="row-ic tile">${ic(n.pinned ? 'pinI' : 'megaphone', 18)}</span><span class="row-main"><b>${esc(n.title)}</b><small>${fmtD(n.createdAt)} · ${esc(n.by)}${n.pinned ? ' · Pinned' : ''}</small></span>
-        ${can ? `<span class="row-end"><button class="icon-btn sm" aria-label="${n.pinned ? 'Unpin' : 'Pin to top'}" aria-pressed="${!!n.pinned}" onclick="pinNotice('${n.id}')">${ic('pinI', 18)}</button>${twoTap(n.id!, `delNotice('${n.id}')`, 'Delete update')}</span>` : ''}</div>
+        ${boss || n.by === u.name ? `<span class="row-end"><button class="icon-btn sm" aria-label="${n.pinned ? 'Unpin' : 'Pin to top'}" aria-pressed="${!!n.pinned}" onclick="pinNotice('${n.id}')">${ic('pinI', 18)}</button>${twoTap(n.id!, `delNotice('${n.id}')`, 'Delete update')}</span>` : ''}</div>
       ${n.body ? `<p class="nc-body">${esc(n.body)}</p>` : ''}
       ${n.fileId ? `<button class="btn ghost sm" onclick="openFile('${n.fileId}')">${ic('download', 16)}${esc(n.fileName)} · ${((n.fileSize || 0) / 1048576).toFixed(1)} MB</button>` : ''}
     </article>`).join('') : `<div class="card">${empty('megaphone', 'No official updates yet', can ? 'Publish the first one above.' : 'Communications from Robobox appear here.')}</div>`}
     <h2 class="section-title">Holidays ${year}</h2>
     ${next ? `<div class="notice brand">${ic('sun', 18)}<span>Next holiday: <b>${esc(next.name)}</b> · ${fmtLong(next.date)}</span></div>` : ''}
-    ${can ? `<section class="card"><div class="grid2"><div><label class="field-l" for="hdDate">Date</label><input type="date" id="hdDate"></div>
+    ${boss ? `<section class="card"><div class="grid2"><div><label class="field-l" for="hdDate">Date</label><input type="date" id="hdDate"></div>
         <div><label class="field-l" for="hdName">Holiday</label><input id="hdName" placeholder="e.g. Diwali"></div></div>
       <p class="err" id="hdNameErr" role="alert"></p>
       <button class="btn ghost block" onclick="addHoliday()">${ic('plus', 18)}Add holiday</button></section>` : ''}
     <div class="card list">${hols.length ? hols.map((h) => `<div class="row-item compact${h.date < today ? ' past' : ''}">${dateChip(h.date)}
       <span class="row-main"><b>${esc(h.name)}</b><small>${parseD(h.date).toLocaleDateString([], { weekday: 'long', year: h.date.slice(0, 4) !== year ? 'numeric' : undefined })}</small></span>
-      ${can ? `<span class="row-end">${twoTap(h.id!, `delHoliday('${h.id}')`, 'Remove holiday')}</span>` : ''}</div>`).join('')
-      : empty('sun', 'Holiday list not published yet', can ? 'Add each holiday above.' : 'HR will publish the yearly holiday list here.')}</div>`;
+      ${boss ? `<span class="row-end">${twoTap(h.id!, `delHoliday('${h.id}')`, 'Remove holiday')}</span>` : ''}</div>`).join('')
+      : empty('sun', 'Holiday list not published yet', boss ? 'Add each holiday above.' : 'HR will publish the yearly holiday list here.')}</div>`;
 }
 async function postNotice(): Promise<void> {
   const u = SESSION.get()!; if (!canComms(u)) return;
@@ -984,14 +987,16 @@ async function postNotice(): Promise<void> {
   STORE.add('notices', n); markSeen(u); notify(['*'], 'New update from Robobox', title);
   flash('ok', 'Published to everyone.'); render();
 }
-function pinNotice(id: string): void { const n = STORE.get('notices').find((x) => x.id === id); if (n) STORE.update('notices', id, { pinned: !n.pinned }); render(); }
-function delNotice(id: string): void { STORE.remove('notices', id); PENDING_DEL = ''; flash('ok', 'Update deleted.'); render(); }
+const mayEdit = (n?: Notice) => { const u = SESSION.get(); return !!(u && n && (canManage(u) || n.by === u.name)); };
+function pinNotice(id: string): void { const n = STORE.get('notices').find((x) => x.id === id); if (mayEdit(n) && n) STORE.update('notices', id, { pinned: !n.pinned }); render(); }
+function delNotice(id: string): void { if (!mayEdit(STORE.get('notices').find((x) => x.id === id))) return; STORE.remove('notices', id); PENDING_DEL = ''; flash('ok', 'Update deleted.'); render(); }
 function addHoliday(): void {
+  if (!canManage(SESSION.get()!)) return;
   const date = $('hdDate').value, name = $('hdName').value.trim();
   if (!date || !name) { setErr('hdNameErr', 'Add both the date and the holiday name.'); return; }
   STORE.add('holidays', { date, name }); flash('ok', `${name} added to the holiday list.`); render();
 }
-function delHoliday(id: string): void { STORE.remove('holidays', id); PENDING_DEL = ''; flash('ok', 'Holiday removed.'); render(); }
+function delHoliday(id: string): void { if (!canManage(SESSION.get()!)) return; STORE.remove('holidays', id); PENDING_DEL = ''; flash('ok', 'Holiday removed.'); render(); }
 
 /* ---- school events (teachers post; their coordinator and leadership see them) ---- */
 const evEnd = (e: SchoolEvent) => e.to || e.date;
