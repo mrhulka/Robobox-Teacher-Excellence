@@ -445,7 +445,7 @@ function tabsFor(u: User): Tab[] {
 const TAB: Partial<Record<Role, string>> = {};
 let SEL: string | null = null; // teacher detail opened by a coordinator or leadership
 function go(tab: string): void {
-  const u = SESSION.get()!; TAB[u.role] = tab; SEL = null; PROF = false; SCH = ''; ADDM = false; ASG = false; render(); entered();
+  const u = SESSION.get()!; TAB[u.role] = tab; SEL = null; PROF = false; SCH = ''; ADDM = false; ASG = ''; render(); entered();
   (document.querySelector('h1') as HTMLElement | null)?.focus({ preventScroll: true });
 }
 function openTeacher(name: string): void {
@@ -482,7 +482,7 @@ function render(): void {
     ${testBar(u)}<main class="wrap" id="main">${gate || PROF ? profileView(u, gate) : installCard() + VIEWS[u.role + ':' + active](u)}</main>
     ${gate ? '' : `<nav class="tabbar" aria-label="Main">${tabs.map((t) => `<button class="tab${t.id === active ? ' on' : ''}${t.short ? ' s-' + t.at : ''}" ${t.short ? `aria-label="${t.label}"` : ''} ${t.id === active ? 'aria-current="page"' : ''} onclick="go('${t.id}')">${ic(t.icon, 22)}<span class="lbl">${t.label}</span>${t.short ? `<span class="lbl-s" aria-hidden="true">${t.short}</span>` : ''}${dot(t)}</button>`).join('')}</nav>`}`;
 }
-function logout(): void { OTR = false; TMD_KEY = ''; pushOff(SESSION.get()?.token); SESSION.clear(); try { localStorage.removeItem('robobox_tester'); } catch (e) { /* ignore */ } ASG = false; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); (Object.keys(TAB) as Role[]).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LM_M = ''; CF = ''; STD_EDIT = false; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t) t.innerHTML = ''; render(); }
+function logout(): void { OTR = false; TMD_KEY = ''; pushOff(SESSION.get()?.token); SESSION.clear(); try { localStorage.removeItem('robobox_tester'); } catch (e) { /* ignore */ } ASG = ''; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); (Object.keys(TAB) as Role[]).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LM_M = ''; CF = ''; STD_EDIT = false; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t) t.innerHTML = ''; render(); }
 
 /* ================= LOGIN ================= */
 /* ================= SIGN IN: name (with suggestions) + password ================= */
@@ -677,8 +677,8 @@ function tHome(u: User): string {
     (unreadUpdates(u) ? `<button class="notice brand as-btn" onclick="openOfficial()">${ic('megaphone', 18)}<span><b>${plural(unreadUpdates(u), 'new update')}</b> from Robobox — tap to read</span></button>` : '') +
     (overdueWeeks(u.name).length ? `<button class="notice err as-btn" onclick="go('lessons')">${ic('alert', 18)}<span><b>${plural(overdueWeeks(u.name).length, 'lesson part')} overdue</b> — tick what's done, or ask to carry it forward. Tap to open.</span></button>` : '') +
     (lv ? `<div class="notice info">${ic('calx', 18)}<span>You're on approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
-    covers.map((x) => `<div class="notice brand">${ic('pin', 18)}<span><b>Today you're at ${esc(schoolLabel(schoolName(x.school)))}</b>${x.to !== todayStr() ? ` until ${fmtD(x.to)}` : ''} — ${esc(x.reason)} (${esc(x.by)})</span></div>`).join('') +
-    (nextCover ? `<div class="notice info">${ic('calendar', 18)}<span>Coming up: <b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> from ${fmtD(nextCover.from)}${nextCover.to !== nextCover.from ? ' to ' + fmtD(nextCover.to) : ''} — ${esc(nextCover.reason)}</span></div>` : '') +
+    covers.map((x) => `<div class="notice brand">${ic('pin', 18)}<span><b>${x.sat ? `Saturday work today at ${esc(schoolLabel(schoolName(x.school)))} · ${x.in}–${x.out}` : `Today you're at ${esc(schoolLabel(schoolName(x.school)))}`}</b>${!x.sat && x.to !== todayStr() ? ` until ${fmtD(x.to)}` : ''} — ${esc(x.reason)} (${esc(x.by)})</span></div>`).join('') +
+    (nextCover ? `<div class="notice info">${ic('calendar', 18)}<span>Coming up: ${nextCover.sat ? `<b>Saturday work</b> at <b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> on ${fmtD(nextCover.from)}, ${nextCover.in}–${nextCover.out}` : `<b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> from ${fmtD(nextCover.from)}${nextCover.to !== nextCover.from ? ' to ' + fmtD(nextCover.to) : ''}`} — ${esc(nextCover.reason)}</span></div>` : '') +
     `<section class="card checkin hero">
       <div class="checkin-status${open ? ' in' : ''}"><span class="status-dot" aria-hidden="true"></span><div>
         <b>${open ? 'Checked in' : 'Not checked in'}</b>
@@ -1555,7 +1555,7 @@ function mTeachers(u: User): string {
       ${away.map((l) => `<div class="row-item compact"><span class="avatar">${initials(l.teacher)}</span><span class="row-main"><b>${esc(l.teacher)}</b><small>${esc(l.type)} · ${fmtD(l.from)}${l.to !== l.from ? '–' + fmtD(l.to) : ''}</small></span><span class="row-end">${leaveCovers(l, today) ? badge('On leave today', 'amber') : badge('Upcoming', 'neutral')}</span></div>`).join('')}
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
-  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
+  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="openSat()">${ic('calendar', 16)}Saturday work</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
     visitTargetCard(u) + timingsCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
     `<div class="card list" id="tList">${ts.map((t) => {
       const rag = teacherRag(t.name); const lv = leaveOn(t.name);
@@ -1869,7 +1869,7 @@ function cTeachers(u: User): string {
   if (CTS === 'profiles' && canSeeProfiles(u)) return pageHead('Teachers', 'Profiles of every teacher and coordinator, and upcoming birthdays.', `<button class="btn ghost sm" onclick="reportProfiles()">${ic('download', 16)}Profiles</button>`) + tabs + profilesAdmin();
   if (CTS === 'plans') return pageHead('Teachers', 'Lesson plan progress — Theory and Activity ticked separately, by standard.') + tabs + plansAdmin(u);
   return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.',
-    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
+    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="openSat()">${ic('calendar', 16)}Saturday work</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
     tabs + searchBox('tTable', 'Search teacher or coordinator') +
     `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th>Coordinator</th><th class="num">Visits</th><th class="num">Score</th><th class="num">Growth</th><th>Status</th></tr></thead><tbody id="tTable">
     ${ts.map(({ t, rag }) => { const g = teacherGrowth(t.name); return `<tr tabindex="0" data-q="${esc((t.name + ' ' + t.mod).toLowerCase())}" onclick="openTeacher('${esc(t.name)}')" onkeydown="if(event.key==='Enter')openTeacher('${esc(t.name)}')">
@@ -2493,43 +2493,52 @@ function specialReqCard(u: User): string {
 }
 
 /* ================= cover: teachers sent to another school for some days ================= */
-let ASG = false;
-function openAssign(): void { ASG = true; SEL = null; ADDM = false; render(); entered(); }
-function closeAssign(): void { ASG = false; render(); entered(); }
+let ASG: '' | 'change' | 'sat' = ''; // school change form, or Saturday work form
+function openAssign(): void { ASG = 'change'; SEL = null; ADDM = false; render(); entered(); }
+function openSat(): void { ASG = 'sat'; SEL = null; ADDM = false; render(); entered(); }
+function closeAssign(): void { ASG = ''; render(); entered(); }
+const satOn = (name: string, date = todayStr()) => STORE.get('assignments').find((x) => x.sat && x.teachers.includes(name) && x.from <= date && date <= x.to);
+const nextSat = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 6) d = addDays(d, 1); return d; };
 const canAssign = (u: User) => u.role === 'mod' || isTop(u);
 const coversOn = (name: string, date = todayStr()) => STORE.get('assignments').filter((x) => x.teachers.includes(name) && x.from <= date && date <= x.to);
 function coverRow(x: Assignment, canDel: boolean): string {
   return `<div class="row-item wrap-end"><span class="row-ic">${ic('pin', 18)}</span><span class="row-main"><b>${esc(x.teachers.join(', '))} → ${esc(schoolLabel(schoolName(x.school)))}</b>
-    <small>${fmtD(x.from)}${x.to !== x.from ? '–' + fmtD(x.to) : ''} · ${esc(x.reason)} · by ${esc(x.by)}</small></span>
+    <small>${x.sat ? `Saturday ${fmtD(x.from)} · ${x.in}–${x.out}` : `${fmtD(x.from)}${x.to !== x.from ? '–' + fmtD(x.to) : ''}`} · ${esc(x.reason)} · by ${esc(x.by)}</small></span>
     <span class="row-end">${x.from <= todayStr() && todayStr() <= x.to ? badge('Today', 'blue') : ''}${canDel ? twoTap('as' + x.id, `delAssign('${x.id}')`, 'Remove school change') : ''}</span></div>`;
 }
 function assignForm(u: User): string {
   const ts = (u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).slice().sort((a, b) => a.name.localeCompare(b.name));
   const mine = new Set(ts.map((t) => t.name)); const today = todayStr();
-  const list = STORE.get('assignments').filter((x) => x.to >= today && (u.role !== 'mod' || x.teachers.some((n) => mine.has(n)) || STORE.school(x.school)?.mod === u.name)).sort((a, b) => a.from.localeCompare(b.from));
+  const sat = ASG === 'sat';
+  const list = STORE.get('assignments').filter((x) => !!x.sat === sat && x.to >= today && (u.role !== 'mod' || x.teachers.some((n) => mine.has(n)) || STORE.school(x.school)?.mod === u.name)).sort((a, b) => a.from.localeCompare(b.from));
   return backLink(u.role === 'mod' ? 'My teachers' : 'Teachers', 'closeAssign()') +
-    pageHead('School change', 'Send teachers to another school for some days. That school opens for their check-in on those days only.') +
+    (sat ? pageHead('Saturday work', 'Saturdays are worked only when needed. The Saturday you assign becomes a working day for these teachers — counted in their attendance, with the times you set.')
+      : pageHead('School change', 'Send teachers to another school for some days. That school opens for their check-in on those days only.')) +
     `<section class="card">
       <span class="field-l">Teachers</span><div class="picks">${ts.map((t) => pick('asT', t.name, t.name)).join('')}</div><p class="err" id="asTErr" role="alert"></p>
-      <label class="field-l" for="asSchool">School they go to</label><select id="asSchool">${STORE.get('schools').slice().sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<option value="${s.id}">${esc(schoolLabel(s.name))}</option>`).join('')}</select>
-      <div class="grid2"><div><label class="field-l" for="asFrom">From</label><input type="date" id="asFrom" value="${today}" min="${today}"></div><div><label class="field-l" for="asTo">To</label><input type="date" id="asTo" value="${today}" min="${today}"></div></div>
-      <label class="field-l" for="asReason">Reason <span class="req-tag">Required</span></label><textarea id="asReason" rows="2" placeholder="e.g. Covering for Mayuri, on leave"></textarea>
+      <label class="field-l" for="asSchool">${sat ? 'School' : 'School they go to'}</label><select id="asSchool">${STORE.get('schools').slice().sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<option value="${s.id}">${esc(schoolLabel(s.name))}</option>`).join('')}</select>
+      ${sat ? `<label class="field-l" for="asFrom">Saturday</label><input type="date" id="asFrom" value="${nextSat()}" min="${today}" step="7">
+      <div class="grid2"><div><label class="field-l" for="asIn">In time</label><input type="time" id="asIn" value="09:00"></div><div><label class="field-l" for="asOut">Out time</label><input type="time" id="asOut" value="13:00"></div></div>` : `<div class="grid2"><div><label class="field-l" for="asFrom">From</label><input type="date" id="asFrom" value="${today}" min="${today}"></div><div><label class="field-l" for="asTo">To</label><input type="date" id="asTo" value="${today}" min="${today}"></div></div>`}
+      <label class="field-l" for="asReason">Reason <span class="req-tag">Required</span></label><textarea id="asReason" rows="2" placeholder="${sat ? 'e.g. Annual day rehearsal' : 'e.g. Covering for Mayuri, on leave'}"></textarea>
       <p class="err" id="asReasonErr" role="alert"></p>
-      <button class="btn block" onclick="saveAssign()">${ic('send', 18)}Assign</button></section>
+      <button class="btn block" onclick="saveAssign()">${ic('send', 18)}${sat ? 'Assign Saturday work' : 'Assign'}</button></section>
     <h2 class="section-title">Current and upcoming</h2>
-    <div class="card list">${list.length ? list.map((x) => coverRow(x, isTop(u) || x.by === u.name)).join('') : empty('pin', 'No school changes', 'Assignments appear here and on the teacher’s home screen.')}</div>`;
+    <div class="card list">${list.length ? list.map((x) => coverRow(x, isTop(u) || x.by === u.name)).join('') : empty('pin', sat ? 'No Saturday work assigned' : 'No school changes', 'Assignments appear here and on the teacher’s home screen.')}</div>`;
 }
 function saveAssign(): void {
   const u = SESSION.get()!; if (!canAssign(u)) return;
   const allowed = new Set((u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).map((t) => t.name));
-  const teachers = picked('asT').filter((n) => allowed.has(n)); const school = $('asSchool').value, from = $('asFrom').value, to = $('asTo').value, reason = $('asReason').value.trim();
+  const sat = ASG === 'sat';
+  const teachers = picked('asT').filter((n) => allowed.has(n)); const school = $('asSchool').value, from = $('asFrom').value, to = sat ? from : $('asTo').value, reason = $('asReason').value.trim();
+  const tin = sat ? $('asIn').value : '', tout = sat ? $('asOut').value : '';
   const errs: [string, string][] = [['asTErr', teachers.length ? '' : 'Pick at least one teacher.'],
-    ['asReasonErr', !from || !to || to < from ? 'The end date must be on or after the start date.' : reason.length < 5 ? 'Give the reason.' : '']];
+    ['asReasonErr', !from || !to || to < from ? 'The end date must be on or after the start date.' : sat && parseD(from).getDay() !== 6 ? `${fmtLong(from)} isn't a Saturday — pick a Saturday.`
+      : sat && (!tin || !tout || tout <= tin) ? 'Set the in and out time (out after in).' : reason.length < 5 ? 'Give the reason.' : '']];
   errs.forEach(([id, m]) => setErr(id, m)); if (errs.some(([, m]) => m)) return;
-  STORE.add('assignments', { teachers, school, from, to, reason, by: u.name, at: new Date().toISOString() });
-  const sn = schoolLabel(schoolName(school)); const when = `${fmtD(from)}${to !== from ? '–' + fmtD(to) : ''}`;
+  STORE.add('assignments', { teachers, school, from, to, reason, by: u.name, at: new Date().toISOString(), ...(sat ? { sat: true, in: tin, out: tout } : {}) });
+  const sn = schoolLabel(schoolName(school)); const when = sat ? `Saturday ${fmtD(from)}, ${tin}–${tout}` : `${fmtD(from)}${to !== from ? '–' + fmtD(to) : ''}`;
   notify(teachers.map((n) => 'teacher:' + n), `You're at ${sn} · ${when}`, `${reason} — check in there on these days.`);
-  notify([...teachers.map(modKey), 'mod:' + (STORE.school(school)?.mod || '')], `School change: ${teachers.join(', ')} → ${sn}`, `${when} · ${reason}`);
+  notify([...teachers.map(modKey), 'mod:' + (STORE.school(school)?.mod || '')], `${sat ? 'Saturday work' : 'School change'}: ${teachers.join(', ')} → ${sn}`, `${when} · ${reason}`);
   flash('ok', `${teachers.join(', ')} assigned to ${sn} · ${when}.`); render();
 }
 function delAssign(id: string): void { STORE.remove('assignments', id); PENDING_DEL = ''; flash('ok', 'School change removed.'); render(); }
@@ -2537,19 +2546,21 @@ function delAssign(id: string): void { STORE.remove('assignments', id); PENDING_
 /* ================= school timings: a teacher's days and in/out times per school, approved by their coordinator ================= */
 // An approved timing applies from its month onward, until a later month's timing is approved.
 // Her approved timings decide her working days (a day with no school = she doesn't go that day) and her in/out times.
-// A day can hold one slot per school (e.g. Harmony 08:00–11:00, Prime 12:00–15:00). Before any is approved: Mon–Sat at CONFIG.expectedStart.
-const WEEK: [number, string][] = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday']];
+// A day can hold one slot per school (e.g. Harmony 08:00–11:00, Prime 12:00–15:00). Before any is approved: Mon–Fri at CONFIG.expectedStart.
+// Saturdays are never in timings: a Saturday is worked only when assigned as Saturday work, with its own times.
+const WEEK: [number, string][] = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday']];
 const timingFor = (name: string, iso: string) => STORE.get('timings').filter((t) => t.teacher === name && t.status === 'Approved' && t.month <= iso.slice(0, 7))
   .sort((a, b) => b.month.localeCompare(a.month) || (b.decidedAt || '').localeCompare(a.decidedAt || ''))[0];
 // A weekday's slots, earliest first. Older records hold a single slot instead of a list.
 function slotsOn(x: Timing | undefined, d: number): TimeSlot[] {
+  if (!WEEK.some(([w]) => w === d)) return []; // e.g. a Saturday saved before Saturdays moved to Saturday work
   const v = x?.days[String(d)]; return (Array.isArray(v) ? v : v ? [v] : []).filter((s) => s.in && s.out).sort((a, b) => a.in.localeCompare(b.in));
 }
-const slotsFor = (name: string, iso: string) => slotsOn(timingFor(name, iso), parseD(iso).getDay());
+const slotsFor = (name: string, iso: string): TimeSlot[] => { const sa = satOn(name, iso); return sa ? [{ school: sa.school, in: sa.in || CONFIG.expectedStart, out: sa.out || '' }] : slotsOn(timingFor(name, iso), parseD(iso).getDay()); };
 // The slot for the school she's at (or her first of the day).
 const slotFor = (name: string, iso: string, school?: string): TimeSlot | undefined => { const ss = slotsFor(name, iso); return (school && ss.find((s) => s.school === school)) || ss[0]; };
-function worksOn(name: string, iso: string): boolean { const t = timingFor(name, iso); return t ? slotsOn(t, parseD(iso).getDay()).length > 0 : CONFIG.workDays.includes(parseD(iso).getDay()); }
-const expectedIn = (name: string, iso: string, school?: string) => timingFor(name, iso) ? slotFor(name, iso, school)?.in || '' : CONFIG.expectedStart;
+function worksOn(name: string, iso: string): boolean { if (satOn(name, iso)) return true; const t = timingFor(name, iso); return t ? slotsOn(t, parseD(iso).getDay()).length > 0 : CONFIG.workDays.includes(parseD(iso).getDay()); }
+const expectedIn = (name: string, iso: string, school?: string) => satOn(name, iso) || timingFor(name, iso) ? slotFor(name, iso, school)?.in || '' : CONFIG.expectedStart;
 // Expected out: that school's slot, else her last slot of the day.
 const expectedOut = (name: string, iso: string, school?: string) => { const ss = slotsFor(name, iso); return ((school && ss.find((s) => s.school === school)) || ss[ss.length - 1])?.out || ''; };
 const minsAfter = (iso: string, hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); const t = new Date(iso); const e = new Date(t); e.setHours(h, m, 0, 0); return Math.round((t.getTime() - e.getTime()) / 60000); };
@@ -2566,10 +2577,12 @@ let TMM = ''; let TMS = ''; let TMD: Record<string, Record<string, { in: string;
 function setTMM(m: string): void { TMM = m; TMD_KEY = ''; render(); }
 function setTMS(id: string): void { TMS = id; render(); }
 function tmSet(d: number, k: 'in' | 'out', v: string): void { ((TMD[TMS] = TMD[TMS] || {})[String(d)] = TMD[TMS][String(d)] || { in: '', out: '' })[k] = v; tmCountLive(); }
-const tmPattern = () => WEEK.filter(([d]) => Object.values(TMD).some((s) => s[String(d)]?.in && s[String(d)]?.out)).map(([d]) => d);
-const tmCountText = (month: string, wds: number[]) => wds.length ? `You work <b>${plural(wds.length, 'day')} a week</b> (${dayNames(wds)}) — <b>${daysFor(month, wds)} working days</b> in ${monthName(month)}, after holidays.` : 'Add the days you go to school.';
+const tmPattern = () => WEEK.filter(([d]) => Object.values(TMD).some((s) => !!s[String(d)])).map(([d]) => d); // ticked days, at any school
+// Tick or untick a day she works at the selected school.
+function tmDay(d: number): void { const s = (TMD[TMS] = TMD[TMS] || {}); if (s[String(d)]) delete s[String(d)]; else s[String(d)] = { in: '', out: '' }; render(); setTimeout(() => (document.getElementById(`tmI${d}`) as HTMLInputElement | null)?.focus(), 30); }
+const tmCountText = (month: string, wds: number[]) => wds.length ? `You work <b>${plural(wds.length, 'day')} a week</b> (${dayNames(wds)}) — <b>${daysFor(month, wds)} working days</b> in ${monthName(month)}, after holidays.` : 'Tick the days you work.';
 function tmSummary(): string {
-  return Object.keys(TMD).map((id) => { const ds = WEEK.filter(([d]) => TMD[id][String(d)]?.in && TMD[id][String(d)]?.out); return ds.length ? `<li><b>${esc(schoolLabel(schoolName(id)))}</b> · ${ds.map(([d, l]) => `${l.slice(0, 3)} ${TMD[id][String(d)].in}–${TMD[id][String(d)].out}`).join(', ')}</li>` : ''; }).join('');
+  return Object.keys(TMD).map((id) => { const ds = WEEK.filter(([d]) => TMD[id][String(d)]); return ds.length ? `<li><b>${esc(schoolLabel(schoolName(id)))}</b> · ${ds.map(([d, l]) => `${l.slice(0, 3)} ${TMD[id][String(d)].in || '…'}–${TMD[id][String(d)].out || '…'}`).join(', ')}</li>` : ''; }).join('');
 }
 function tmCountLive(): void {
   const el = document.getElementById('tmCount'); if (el) el.innerHTML = tmCountText(TMM || todayStr().slice(0, 7), tmPattern());
@@ -2590,11 +2603,14 @@ function timingCard(u: User): string {
   return `<section class="card" id="tmCard"><div class="card-head"><h3 class="card-title" style="margin:0">My school timings</h3>${status}</div>
     <p class="hint">The days you go to school and your times. Your working days, late and early-leaving all come from these once ${esc(t.mod)} approves them. They stay until you send new ones.</p>
     <label class="field-l" for="tmMonth">From month</label><input id="tmMonth" type="month" value="${month}" min="${todayStr().slice(0, 7)}" onchange="setTMM(this.value)">
-    ${schools.length > 1 ? `<label class="field-l" for="tmSchool">School</label><select id="tmSchool" onchange="setTMS(this.value)">${schools.map((x) => { const n = WEEK.filter(([d]) => TMD[x.id]?.[String(d)]?.in).length; return `<option value="${x.id}"${x.id === TMS ? ' selected' : ''}>${esc(schoolLabel(x.name))}${n ? ` · ${plural(n, 'day')}` : ''}</option>`; }).join('')}</select>
+    ${schools.length > 1 ? `<label class="field-l" for="tmSchool">School</label><select id="tmSchool" onchange="setTMS(this.value)">${schools.map((x) => { const n = WEEK.filter(([d]) => TMD[x.id]?.[String(d)]).length; return `<option value="${x.id}"${x.id === TMS ? ' selected' : ''}>${esc(schoolLabel(x.name))}${n ? ` · ${plural(n, 'day')}` : ''}</option>`; }).join('')}</select>
       <p class="hint">Set the days and times for this school, then pick your other school.</p>` : `<p class="tm-school">${ic('home', 16)}${esc(schoolLabel(schools[0]?.name || ''))}</p>`}
-    <div class="tm-list">${WEEK.map(([d, label]) => { const s = cur[String(d)];
+    <span class="field-l">Days I am working${schools.length > 1 ? ' at this school' : ''}</span>
+    <div class="tm-days" role="group" aria-label="Days I am working">${WEEK.map(([d, label]) => `<button class="chip${cur[String(d)] ? ' on' : ''}" aria-pressed="${!!cur[String(d)]}" onclick="tmDay(${d})">${label.slice(0, 3)}</button>`).join('')}</div>
+    ${WEEK.some(([d]) => cur[String(d)]) ? `<span class="field-l">In and out time</span>` : ''}
+    <div class="tm-list">${WEEK.filter(([d]) => cur[String(d)]).map(([d, label]) => { const s = cur[String(d)];
       return `<div class="tm-row"><b>${label}</b><span class="tm-times"><input type="time" id="tmI${d}" value="${s?.in || ''}" aria-label="${label} in time" oninput="tmSet(${d},'in',this.value)"><span aria-hidden="true">–</span><input type="time" id="tmO${d}" value="${s?.out || ''}" aria-label="${label} out time" oninput="tmSet(${d},'out',this.value)"></span></div>`; }).join('')}</div>
-    <p class="hint">Leave a day empty if you don't go to ${schools.length > 1 ? 'this school' : 'school'} that day.</p>
+    <p class="hint">Monday to Friday. Saturdays are assigned by your coordinator when needed.</p>
     ${schools.length > 1 ? `<ul class="tm-sumlist" id="tmSum">${tmSummary()}</ul>` : ''}
     <p class="tm-count" id="tmCount" aria-live="polite">${tmCountText(month, tmPattern())}</p><p class="err" id="tmErr" role="alert"></p>
     <button class="btn block" onclick="saveTiming()">${ic('send', 18)}Send to ${esc(t.mod)} for approval</button></section>`;
@@ -2602,14 +2618,14 @@ function timingCard(u: User): string {
 function saveTiming(): void {
   const u = SESSION.get()!; const t = STORE.teacher(u.name)!; const month = $('tmMonth').value || todayStr().slice(0, 7);
   const days: Record<string, TimeSlot[]> = {}; let bad = '';
-  Object.keys(TMD).forEach((id) => WEEK.forEach(([d, label]) => { const x = TMD[id][String(d)]; if (!x || (!x.in && !x.out)) return;
+  Object.keys(TMD).forEach((id) => WEEK.forEach(([d, label]) => { const x = TMD[id][String(d)]; if (!x) return;
     const where = `${schoolLabel(schoolName(id))}, ${label}`;
-    if (!x.in || !x.out) bad = bad || `${where}: add both the in and the out time, or leave both empty.`; else if (x.out <= x.in) bad = bad || `${where}: the out time must be after the in time.`;
+    if (!x.in || !x.out) bad = bad || `${where}: add the in and the out time (or untick the day).`; else if (x.out <= x.in) bad = bad || `${where}: the out time must be after the in time.`;
     else (days[String(d)] = days[String(d)] || []).push({ school: id, in: x.in, out: x.out }); }));
   // Two schools on one day must not overlap.
   if (!bad) WEEK.forEach(([d, label]) => { const ss = (days[String(d)] || []).slice().sort((a, b) => a.in.localeCompare(b.in));
     ss.forEach((s, i) => { if (i && s.in < ss[i - 1].out) bad = bad || `${label}: ${schoolLabel(schoolName(ss[i - 1].school))} and ${schoolLabel(schoolName(s.school))} times overlap.`; }); });
-  if (!bad && !Object.keys(days).length) bad = 'Add the times for the days you go to school.';
+  if (!bad && !Object.keys(days).length) bad = 'Tick the days you work, then add the times.';
   setErr('tmErr', bad); if (bad) return;
   // One live submission per month: a new one replaces an earlier pending or rejected one.
   STORE.get('timings').filter((x) => x.teacher === u.name && x.month === month && x.status !== 'Approved').forEach((x) => STORE.remove('timings', x.id!));

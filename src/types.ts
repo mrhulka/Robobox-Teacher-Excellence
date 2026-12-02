@@ -62,7 +62,8 @@ interface PlanMark { id?: string; teacher: string; month: string; std: string; w
 interface Password { id?: string; key: string; hash: string; }
 interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done' | 'Not visited'; reason?: string; reasonAt?: string; }
 // Cover: teachers sent to another school for some days. That school unlocks for their check-in on those days.
-interface Assignment { id?: string; teachers: string[]; school: string; from: string; to: string; reason: string; by: string; at: string; }
+// sat = Saturday work: that Saturday becomes a working day for these teachers, with its own in/out times.
+interface Assignment { id?: string; teachers: string[]; school: string; from: string; to: string; reason: string; by: string; at: string; sat?: boolean; in?: string; out?: string; }
 
 // Every collection the store holds. Keys double as STORE.get() arguments.
 interface Collections {

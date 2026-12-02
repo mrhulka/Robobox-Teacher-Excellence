@@ -108,12 +108,14 @@ Excel into `src/curriculum.ts` (holiday/exam weeks that span the whole sheet bec
   monthly report and the teacher Excel.
 
 ## School timings, working days and late working
-Each teacher sends her timings from My profile: for each of her schools (pick it from the dropdown) the days she
-goes and her in/out times; a day can hold two schools as long as the times don't overlap. Her coordinator approves.
+The regular week is **Monday–Friday**. Each teacher sends her timings from My profile: for each of her schools (pick
+it from the dropdown) she ticks **Days I am working**, then sets the in/out time for just those days; a day can hold two schools as long as the times don't overlap. Her coordinator approves.
 Approved timings decide her **working days** (the month's total is calculated automatically, minus company holidays),
-late (against that school's in-time) and early-leaving. Without approved timings she counts Monday–Saturday from
+late (against that school's in-time) and early-leaving. Without approved timings she counts Monday–Friday from
 `CONFIG.expectedStart`. Signing out more than `CONFIG.overtimeGraceMin` (15) minutes after her out-time asks why she
 worked late; the minutes and reason are kept on the record, shown on her teacher page and in the Excel.
+**Saturday work**: Saturdays are worked only when a coordinator (or Parth/Manish) assigns it from the Teachers tab —
+teachers, school, the Saturday, in/out times and a reason. That Saturday becomes a working day for those teachers.
 
 ## Component requests
 Projects and components come from `Robobox_Kits.xlsx` (sheet "ROBOBOX KIT") in `CONFIG.kits`. A teacher

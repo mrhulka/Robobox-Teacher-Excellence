@@ -841,3 +841,5 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .tm-sumlist:empty{display:none}
 .checkin .reason-box{margin-top:12px}
 .checkin .reason-box .field-l{color:inherit}
+.tm-days{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.tm-days .chip{min-width:58px;justify-content:center}
