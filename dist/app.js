@@ -3089,8 +3089,8 @@ const rpTable = (head, rows, empty = 'Nothing this month.') => rows.length
 const rpKpis = (xs) => `<div class="rp-kpis">${xs.map(([l, v]) => `<div><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>`;
 const rpHead = (title, who, sub, month) => `<header class="rp-head"><img src="assets/logo.webp" alt="The Robobox"><div><h1>${esc(title)} · ${esc(monthName(month))}</h1><p><b>${esc(who)}</b> · ${esc(sub)}</p></div></header>`;
 // Attendance numbers for one teacher in one whole calendar month (home ring, reports, Excel).
-// workdays = every day of the month they're due at school (their timings or Mon–Sat), minus holidays and approved
-// leave, plus any other day they actually checked in — so present can never exceed it. Future days count as due.
+// workdays = every day of the month they're due at school (their timings or Mon–Sat) minus company holidays, plus any
+// other day they actually checked in — so present can never exceed it. Leave stays in: it's their choice, shown on its own.
 function attMonth(name, month) {
     const start = trackFrom(name);
     const today = todayStr();
@@ -3099,7 +3099,7 @@ function attMonth(name, month) {
         : STORE.get('holidays').some((h) => h.date === d) ? 'holiday' : leaveOn(name, d) ? 'leave' : worksOn(name, d) ? 'none' : 'off');
     const n = (k) => st.filter((x) => x === k).length;
     const ms = misses(name, month + '-01', lastDayOf(month));
-    return { workdays: st.filter((x) => !['holiday', 'off', 'leave'].includes(x)).length, present: n('present') + n('late'), late: n('late'), absent: n('absent'), leave: n('leave'), holiday: n('holiday'),
+    return { workdays: st.filter((x) => !['holiday', 'off'].includes(x)).length, present: n('present') + n('late'), late: n('late'), absent: n('absent'), leave: n('leave'), holiday: n('holiday'),
         noOut: ms.filter((m) => m.kind === 'out').length, avgDelay: avgOf(teacherAtt(name).filter((a) => a.inTime && a.date.startsWith(month))) };
 }
 function teacherMonthHtml(name, month) {
