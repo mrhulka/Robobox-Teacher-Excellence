@@ -4,9 +4,9 @@
   "private": true,
   "description": "Robobox Teacher Excellence Portal — mobile-first, dependency-free TypeScript.",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node stamp.js",
     "watch": "tsc --watch",
-    "check": "tsc && node dist/selfcheck.js"
+    "check": "tsc && node stamp.js && node dist/selfcheck.js"
   },
   "devDependencies": {
     "typescript": "^5.0.0"
