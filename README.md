@@ -45,7 +45,7 @@ and the same motion curve and keyframes (`rb-rise`, `rb-pop`, `rb-shake`…). It
 ## Roles & permissions
 | Sign-in | What they get | Sees scores? |
 |---------|---------------|--------------|
-| **Teacher** | Geofenced check-in/out (100 m; can check in at one school, out at another), weekly **lesson plans** with progress updates, attendance calendar (present / late / absent / leave / holiday) + leave, component requests with delivery tracking, school events, updates. | **No** |
+| **Teacher** | Geofenced check-in/out (200 m; can check in at one school, out at another), weekly **lesson plans** with progress updates, attendance calendar (present / late / absent / leave / holiday) + leave, component requests with delivery tracking, school events, updates. | **No** |
 | **Coordinator** | Their teachers only: scores, trend, action plans, lesson-plan compliance; **check in at the school** on arrival (geofenced; records the date and time reached) → only then the review form opens, for as many teachers as they observe there (action plan + next visit required, follow-up added to the calendar); calendar; **own leave** + their teachers' leave (view only); school events on the dashboard; updates. | Their teachers' — not their own |
 | **Parth (CEO) / Manish** | Overview (incl. Operations KPI and school events), all teachers, coordinator scores, **leave approvals for teachers and coordinators**, lesson-plan loading (Excel upload), reports. **Parth only:** the profile repository + birthday calendar (*Teachers → Profiles*, Excel download). | Everything |
 | **Sajesh / Yash (Outsight team)** | Everything Parth sees — overview, schools, teachers, profiles, coordinators, leave, reports and downloads — but **no decisions**: no leave approval, lesson-plan loading, adding coordinators or moving school pins. | Everything |
@@ -152,13 +152,13 @@ New updates and library items show a count bubble on the Updates tab until it is
 All downloads are real Excel `.xlsx` files (bold, frozen header; numbers stored as numbers), written
 in `downloadXLSX()` with no library — a single-sheet SpreadsheetML workbook in an uncompressed zip.
 
-## Geofence (100 m) + Google Maps
+## Geofence (200 m) + Google Maps
 Check-in/out and coordinator visits read the phone's GPS (browser Geolocation) and are allowed only within
-`CONFIG.geofenceMeters` (100 m) of the school's pin. Each school's pin is set by its coordinator (*Visit →
+`CONFIG.geofenceMeters` (200 m) of the school's pin. Each school's pin is set by its coordinator (*Visit →
 School locations*) or by Parth/Manish (*Coordinators → School locations*): paste the school's **Google Maps
 link** (or `lat, lng`) — `parseLatLng()` reads the place pin from it — or stand at the gate and tap *Use my
 current location*. **Check-in map:** on the teacher's Home (and the coordinator's Visit screen) the selected school shows on an
-**OpenStreetMap** map (free, no API key, no billing) with its 100 m fence as a circle, the school as a pin and
+**OpenStreetMap** map (free, no API key, no billing) with its 200 m fence as a circle, the school as a pin and
 the user as a blue dot with a GPS-accuracy halo, plus "Inside the fence · 40 m" / "Outside · 300 m away". It
 drags and pinch-zooms like any map app and the fence and dot stay on it; *Re-centre* frames the school (and you,
 if you're nearby but outside). Built with [Leaflet](https://leafletjs.com) 1.9.4, vendored in
