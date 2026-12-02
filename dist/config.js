@@ -3,6 +3,7 @@
 // Classic script: CONFIG is a global shared with the other scripts.
 const CONFIG = {
     geofenceMeters: 200,
+    overtimeGraceMin: 15, // signing out more than this many minutes after her out time asks why she worked late
     fenceBySchool: {}, // per-school radius, e.g. { s21: 300 }, where a campus needs more than geofenceMeters
     expectedStart: '08:00', // school reporting time; lateness is measured from here. Per-school if timings vary.
     opsSlaDays: 3, // ponytail: target days from request to fulfilment for the Operations KPI — confirm with Robobox.

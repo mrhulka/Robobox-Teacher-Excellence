@@ -835,3 +835,9 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .link-btn.inline{min-height:0;padding:0;font-size:inherit}
 .lp-week.brk b{white-space:nowrap}
 .lp-dl{margin-top:16px}
+.tm-count{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--brand-soft);font-size:13.5px;line-height:1.45}
+.tm-school{display:flex;align-items:center;gap:6px;margin:12px 0 0;font-weight:650}
+.tm-sumlist{margin:10px 0 0;padding-left:18px;font-size:13.5px;display:flex;flex-direction:column;gap:4px}
+.tm-sumlist:empty{display:none}
+.checkin .reason-box{margin-top:12px}
+.checkin .reason-box .field-l{color:inherit}

@@ -11,7 +11,7 @@ interface SeedData { moderators: string[]; schools: School[]; teachers: Teacher[
 
 interface User { role: Role; name: string; mod?: string; token?: string; } // token: signed by api.php on the hosted site
 
-interface Attendance { id?: string; teacher: string; date: string; inTime: string; inSchool: string; inLate: number; inDist: number; outTime?: string; outSchool?: string; outDist?: number; outEarly?: number; }
+interface Attendance { id?: string; teacher: string; date: string; inTime: string; inSchool: string; inLate: number; inDist: number; outTime?: string; outSchool?: string; outDist?: number; outEarly?: number; outOver?: number; overReason?: string; } // outOver = minutes past her out time, with her reason
 interface Feedback {
   id?: string; mod: string; teacher: string; school: string; date: string;
   grade: string; module: string; students: number;
@@ -52,7 +52,7 @@ interface VisitReason { id?: string; mod: string; month: string; done: number; t
 interface ModCheckin { id?: string; mod: string; school: string; date: string; at: string; dist: number; }
 // A teacher's weekly in/out times (key = weekday 1–6, Mon–Sat), sent from a month on; approved by their coordinator.
 interface TimeSlot { school: string; in: string; out: string; }
-interface Timing { id?: string; teacher: string; month: string; days: Record<string, TimeSlot>; status: 'Pending' | 'Approved' | 'Rejected'; at: string; decidedBy?: string; decidedAt?: string; }
+interface Timing { id?: string; teacher: string; month: string; days: Record<string, TimeSlot | TimeSlot[]>; status: 'Pending' | 'Approved' | 'Rejected'; at: string; decidedBy?: string; decidedAt?: string; }
 // Lesson plan from the Excel: per month and standard, 4 weeks of Theory + Activity (brk = holiday/exam week).
 interface PlanWeek { t?: string; a?: string; brk?: string; }
 interface PlanRow { m: string; std: string; module: string; weeks: PlanWeek[]; }
@@ -80,6 +80,7 @@ interface Leader { name: string; title: string; top: boolean; full?: boolean; pr
 
 interface AppConfig {
   geofenceMeters: number;
+  overtimeGraceMin: number;
   fenceBySchool: Record<string, number>;
   expectedStart: string;
   opsSlaDays: number;
