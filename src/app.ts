@@ -2746,18 +2746,19 @@ function lessonSpans(start: string, lessons: PlanLesson[], std: string): { t?: [
 const modStds = (M: { std: string; lessons: PlanLesson[] }) => Array.from(new Set(M.lessons.flatMap((L) => lessonNorm(L, M.std).stds))).sort((a, b) => STDS.indexOf(a) - STDS.indexOf(b));
 function modEnd(M: { start: string; std: string; lessons: PlanLesson[] }): string { const sp = lessonSpans(M.start, M.lessons, M.std); return sp.reduce((e, s) => [e, s.t?.[1] || '', s.a?.[1] || ''].sort().pop() || e, M.start); }
 const spanText = (s: { t?: [string, string]; a?: [string, string] }) => [s.t ? `Theory ${fmtD(s.t[0])}–${fmtD(s.t[1])}` : '', s.a ? `Practical ${fmtD(s.a[0])}–${fmtD(s.a[1])}` : ''].filter(Boolean).join(' · ');
-const lessonLine = (L: PlanLesson, i: number, std: string) => { const n = lessonNorm(L, std); return `${i + 1}. ${esc(n.name)} — Std ${n.stds.join(', ')} · ${[n.tWeeks ? `Theory ${plural(n.tWeeks, 'week')}` : '', n.aWeeks ? `Practical ${plural(n.aWeeks, 'week')}` : ''].filter(Boolean).join(', ')}`; };
+const lessonLine = (L: PlanLesson, i: number, std: string) => { const n = lessonNorm(L, std); return `${i + 1}. ${esc(n.name)} — ${[n.tWeeks ? `Theory ${plural(n.tWeeks, 'week')}` : '', n.aWeeks ? `Practical ${plural(n.aWeeks, 'week')}` : ''].filter(Boolean).join(', ')}`; };
 
 let MODV = false;
-const newLesson = (stds: string[] = ['I']): MLesson => ({ name: '', stds: stds.slice(), tWeeks: 1, aWeeks: 1 });
-let MF: { name: string; start: string; lessons: MLesson[]; edit?: string; teachers?: string[] } = { name: '', start: '', lessons: [newLesson()] };
-const mfReset = () => { MF = { name: '', start: nextMonday(), lessons: [newLesson(MF.lessons[0]?.stds)] }; };
+const newLesson = (): MLesson => ({ name: '', stds: [], tWeeks: 1, aWeeks: 1 });
+// stds = the grades the whole module applies to (picked once, after the lessons); every lesson gets them.
+let MF: { name: string; start: string; stds: string[]; lessons: MLesson[]; edit?: string; teachers?: string[] } = { name: '', start: '', stds: [], lessons: [newLesson()] };
+const mfReset = () => { MF = { name: '', start: nextMonday(), stds: [], lessons: [newLesson()] }; };
 function closeModules(): void { MODV = false; PAGE = ''; mfReset(); render(); entered(); }
 const nextMonday = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 1) d = addDays(d, 1); return d; };
 function editModule(id: string): void {
   const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !canEditModule(SESSION.get()!, M)) return;
   const src = M.pending || M; // continue from an edit still waiting for approval
-  MF = { name: src.name, start: src.start, lessons: src.lessons.map((L) => { const n = lessonNorm(L, M.std); return { name: n.name, stds: n.stds, tWeeks: n.tWeeks, aWeeks: n.aWeeks }; }), edit: id, teachers: src.teachers.slice() };
+  MF = { name: src.name, start: src.start, stds: modStds({ std: src.std || M.std, lessons: src.lessons }), lessons: src.lessons.map((L) => { const n = lessonNorm(L, M.std); return { name: n.name, stds: n.stds, tWeeks: n.tWeeks, aWeeks: n.aWeeks }; }), edit: id, teachers: src.teachers.slice() };
   render(); window.scrollTo(0, 0);
 }
 function cancelEditModule(): void { mfReset(); render(); }
@@ -2768,11 +2769,17 @@ function mfLesson(i: number, k: 'name' | 'tWeeks' | 'aWeeks', v: string): void {
   if (k === 'name') { L.name = v; return; }
   L[k] = Math.max(0, Math.min(12, Math.round(Number(v)) || 0)); render();
 }
-function mfStd(i: number, s: string, on: boolean): void { const L = MF.lessons[i]; if (!L) return; L.stds = on ? Array.from(new Set([...L.stds, s])) : L.stds.filter((x) => x !== s); render(); }
-function mfCount(n: string): void { const c = Math.max(1, Math.min(20, Math.round(Number(n)) || 1)); while (MF.lessons.length < c) MF.lessons.push(newLesson(MF.lessons[MF.lessons.length - 1]?.stds)); MF.lessons.length = c; render(); }
+// Grades dropdown: ticking updates the draft and the summaries in place (no redraw, so the dropdown stays open).
+function mfStds(): void {
+  MF.stds = STDS.filter((x) => picked('mfStd').includes(x));
+  const t = MF.stds.length ? 'Std ' + MF.stds.join(', ') : 'Choose grades';
+  const a = document.getElementById('mfStdSum'); if (a) a.textContent = t; const b = document.getElementById('mfTotStd'); if (b) b.textContent = MF.stds.length ? 'Std ' + MF.stds.join(', ') : 'no grades yet';
+  if (MF.stds.length) setErr('mfErr', '');
+}
+function mfCount(n: string): void { const c = Math.max(1, Math.min(20, Math.round(Number(n)) || 1)); while (MF.lessons.length < c) MF.lessons.push(newLesson()); MF.lessons.length = c; render(); }
 function modulesView(u: User): string {
   const ts = (u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).slice().sort((a, b) => a.name.localeCompare(b.name));
-  const draft = { start: MF.start, std: MF.lessons[0]?.stds[0] || 'I', lessons: MF.lessons as PlanLesson[] };
+  const draft = { start: MF.start, std: MF.stds[0] || 'I', lessons: MF.lessons.map((L) => ({ ...L, stds: MF.stds.length ? MF.stds : ['I'] })) as PlanLesson[] };
   const sp = MF.start ? lessonSpans(MF.start, draft.lessons, draft.std) : [];
   const mine = STORE.get('planModules').filter((M) => u.role !== 'mod' || M.scopeMod === u.name || !M.scopeMod).sort((a, b) => b.start.localeCompare(a.start));
   const waiting = isTop(u) ? STORE.get('planModules').filter((M) => M.pending) : [];
@@ -2790,17 +2797,18 @@ function modulesView(u: User): string {
       <label class="field-l" for="mfStart">Starts on</label><input type="date" id="mfStart" value="${MF.start}" onchange="mfSet('start',this.value)">
       <span class="field-l">Teachers <span class="muted">(optional)</span></span>
       <div class="picks">${ts.map((t) => pick('mfT', t.name, t.name, (MF.teachers || []).includes(t.name))).join('')}</div>
-      <p class="hint">Leave empty to give each lesson to ${u.role === 'mod' ? 'all your teachers' : 'every teacher'} who teach its standards.</p>
+      <p class="hint">Leave empty to give each lesson to ${u.role === 'mod' ? 'all your teachers' : 'every teacher'} who teach the grades you pick below.</p>
       <label class="field-l" for="mfCount">Number of lessons</label><input type="number" id="mfCount" min="1" max="20" inputmode="numeric" value="${MF.lessons.length}" onchange="mfCount(this.value)">
       <div class="mf-lessons">${MF.lessons.map((L, i) => `<div class="mf-lesson">
         <div class="mf-top"><b>Lesson ${i + 1}</b><small>${sp[i] ? spanText(sp[i]) : ''}</small></div>
         <label class="field-l" for="mfL${i}">Lesson name</label><input id="mfL${i}" value="${esc(L.name)}" placeholder="e.g. How solar panels work" oninput="mfLesson(${i},'name',this.value)">
-        <span class="field-l">Standards</span>
-        <div class="tm-days">${STDS.map((s) => `<button class="chip sm${L.stds.includes(s) ? ' on' : ''}" aria-pressed="${L.stds.includes(s)}" onclick="mfStd(${i},'${s}',${!L.stds.includes(s)})">${s}</button>`).join('')}</div>
         <div class="grid2"><div><label class="field-l" for="mfT${i}">Theory weeks</label><input type="number" id="mfT${i}" min="0" max="12" inputmode="numeric" value="${L.tWeeks}" onchange="mfLesson(${i},'tWeeks',this.value)"></div>
           <div><label class="field-l" for="mfA${i}">Practical weeks</label><input type="number" id="mfA${i}" min="0" max="12" inputmode="numeric" value="${L.aWeeks}" onchange="mfLesson(${i},'aWeeks',this.value)"></div></div>
         <p class="hint">0 = none. Theory runs first, then Practical.</p></div>`).join('')}</div>
-      ${sp.length ? `<p class="tm-count">${plural(MF.lessons.length, 'lesson')} · Std ${modStds(draft).join(', ') || '—'} · <b>${fmtD(MF.start)} – ${fmtD(modEnd(draft))}</b></p>` : ''}
+      <label class="field-l" for="mfStdDd">Applies to grades <span class="req-tag">One or more</span></label>
+      <details class="dd" id="mfStdDd"><summary><span id="mfStdSum">${MF.stds.length ? 'Std ' + MF.stds.join(', ') : 'Choose grades'}</span>${ic('chevR', 18)}</summary>
+        <div class="picks" onchange="mfStds()">${STDS.map((x) => pick('mfStd', x, 'Std ' + x, MF.stds.includes(x))).join('')}</div></details>
+      ${sp.length ? `<p class="tm-count">${plural(MF.lessons.length, 'lesson')} · <span id="mfTotStd">${MF.stds.length ? 'Std ' + MF.stds.join(', ') : 'no grades yet'}</span> · <b>${fmtD(MF.start)} – ${fmtD(modEnd(draft))}</b></p>` : ''}
       <p class="err" id="mfErr" role="alert"></p>
       <button class="btn block cta" onclick="saveModule()">${ic(MF.edit ? 'check' : 'plus', 18)}${MF.edit ? (isTop(u) ? 'Save changes' : 'Send changes to Manish') : 'Add module to the plan'}</button>${MF.edit ? `<button class="btn ghost block" onclick="cancelEditModule()">Cancel editing</button>` : ''}</section>
     <h2 class="section-title">Existing modules · edit or delete</h2>
@@ -2815,9 +2823,10 @@ function saveModule(): void {
   const allowed = new Set((u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).map((t) => t.name));
   const teachers = picked('mfT').filter((n) => allowed.has(n));
   const bad = !MF.name ? 'Give the module a name.' : !MF.start ? 'Pick the start date.'
-    : MF.lessons.map((L, i) => !L.name ? `Lesson ${i + 1}: add its name.` : !L.stds.length ? `Lesson ${i + 1}: pick at least one standard.` : !L.tWeeks && !L.aWeeks ? `Lesson ${i + 1}: give Theory or Practical at least one week.` : '').find(Boolean) || '';
-  setErr('mfErr', bad); if (bad) return;
-  const data = { name: MF.name, std: MF.lessons[0].stds[0], start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ name: L.name, stds: L.stds.slice(), tWeeks: L.tWeeks, aWeeks: L.aWeeks })) };
+    : MF.lessons.map((L, i) => !L.name ? `Lesson ${i + 1}: add its name.` : !L.tWeeks && !L.aWeeks ? `Lesson ${i + 1}: give Theory or Practical at least one week.` : '').find(Boolean) || '';
+  const bad2 = bad || (!MF.stds.length ? 'Choose the grades this module applies to.' : '');
+  setErr('mfErr', bad2); if (bad2) { if (!bad) (document.getElementById('mfStdDd') as HTMLDetailsElement | null)?.setAttribute('open', ''); return; }
+  const data = { name: MF.name, std: MF.stds[0], start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ name: L.name, stds: MF.stds.slice(), tWeeks: L.tWeeks, aWeeks: L.aWeeks })) };
   if (MF.edit) {
     const old = STORE.get('planModules').find((x) => x.id === MF.edit); if (!old || !canEditModule(u, old)) return;
     if (isTop(u)) { STORE.update('planModules', MF.edit, { ...data, pending: null, pendingBy: null, pendingAt: null }); flash('ok', `${old.name} updated.`); }

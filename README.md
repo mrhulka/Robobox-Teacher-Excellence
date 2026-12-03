@@ -133,7 +133,7 @@ takes a From/To date and gives three sheets: scores by heading, every parameter 
 ## Modules & lessons (added in the app)
 Coordinators (for their teachers) and Parth/Manish add a module from the menu (Modules): name, start date,
 optional teachers (else every teacher of that standard in the coordinator's team, or everyone for Manish/Parth), the
-number of lessons and, for each, its name, its standards (several allowed), and its Theory weeks and Practical weeks
+number of lessons and, for each, its name and its Theory weeks and Practical weeks, then the grades it applies to (one or more)
 (Theory first, then Practical; 0 = none). A coordinator's edit waits for Parth/Manish to approve. Lessons run one after
 another from the start date. They join the teachers' lesson plan (`planModules` → `customRows()`): ticked, carried
 forward and reported exactly like the Excel plan, and they still show in a holiday week.

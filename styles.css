@@ -881,3 +881,10 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .mf-diff>div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:14px;background:var(--sunken);font-size:13px}
 .mf-diff small{line-height:1.5}
 .mf-top b{white-space:nowrap}.mf-diff .lpv-tag{align-self:flex-start}
+/* ---- dropdown with ticks (grades) ---- */
+.dd{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.dd>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:0 14px;cursor:pointer;list-style:none;font-weight:600}
+.dd>summary::-webkit-details-marker{display:none}
+.dd>summary .i{transform:rotate(90deg);transition:transform .15s}
+.dd[open]>summary .i{transform:rotate(-90deg)}
+.dd .picks{padding:4px 12px 12px}
