@@ -1093,7 +1093,9 @@ function customRows(): PlanRow[] {
       out.push({ m: span[0].slice(0, 7), std, module: M.name, weeks, src: `${M.id}_${i}`, from: span[0], to: span[1], lesson: `Lesson ${i + 1} of ${M.lessons.length}: ${n.name}`, teachers: M.teachers, scopeMod: M.scopeMod }); })); }); });
   return out;
 }
-const planRows = () => (CURRICULUM as PlanRow[]).concat(customRows());
+// The Excel plan with any approved edits (planEdits) laid over it, then modules added in the app.
+const planRows = () => { const ed = new Map(STORE.get('planEdits').filter((e) => e.applied).map((e) => [e.m + '|' + e.std, e.applied!]));
+  return (CURRICULUM as PlanRow[]).map((r) => { const a = ed.get(r.m + '|' + r.std); return a ? { ...r, module: a.module, weeks: a.weeks } : r; }).concat(customRows()); };
 // An added module goes to the teachers picked for it, or else to every teacher of that standard in its coordinator's team (Manish's: everyone's).
 const appliesTo = (name: string, r: PlanRow, stds: string[]) => r.src
   ? (r.teachers && r.teachers.length ? r.teachers.includes(name) : stds.includes(r.std) && (!r.scopeMod || STORE.teacher(name)?.mod === r.scopeMod))
@@ -1910,9 +1912,9 @@ function cOverview(u: User): string {
     .sort((a, b) => (a.fb.rag === 'red' ? 0 : 1) - (b.fb.rag === 'red' ? 0 : 1));
   const leaves = STORE.get('leaves'); const onLeave = leaves.filter((l) => l.status === 'Approved' && leaveCovers(l, today)); const pending = leaves.filter((l) => l.status === 'Pending');
   const seg = (k: RagOrNone, label: string) => c[k] ? `<span class="seg-${k}" style="width:${(c[k] / n) * 100}%" title="${label}: ${c[k]}"></span>` : '';
-  const modWait = isTop(u) ? STORE.get('planModules').filter((M) => M.pending).length : 0;
+  const modWait = isTop(u) ? STORE.get('planModules').filter((M) => M.pending).length + STORE.get('planEdits').filter((e) => e.pending).length : 0;
   return pageHead('Network overview', `All schools · ${fmtLong(today)}`) +
-    (modWait ? `<button class="notice brand as-btn" onclick="openPage('modules')">${ic('clipboard', 18)}<span><b>${plural(modWait, 'module change')} waiting for your approval</b> — tap to review.</span></button>` : '') +
+    (modWait ? `<button class="notice brand as-btn" onclick="openPage('modules')">${ic('clipboard', 18)}<span><b>${plural(modWait, 'lesson plan change')} waiting for your approval</b> — tap to review.</span></button>` : '') +
     `<section class="card hero present-hero">${ring(presentToday(ts.map((t) => t.name)), ts.length, `${presentToday(ts.map((t) => t.name))} of ${ts.length} teachers present`, 120, true)}
       <div><b>Teachers present</b><span>${onLeave.length} on approved leave<br>${Math.max(0, ts.length - presentToday(ts.map((t) => t.name)) - onLeave.length)} not checked in yet</span>
       <button class="link-btn" onclick="openSchools()">By school →</button></div></section>
@@ -2792,13 +2794,15 @@ function modulesView(u: User): string {
   const summary = (M: { name: string; start: string; std: string; lessons: PlanLesson[]; teachers: string[] }) =>
     `<small>${plural(M.lessons.length, 'lesson')} · Std ${modStds(M).join(', ')} · ${fmtD(M.start)} – ${fmtD(modEnd(M))}${M.teachers.length ? ' · ' + esc(M.teachers.join(', ')) : ''}</small><small>${M.lessons.map((L, i) => lessonLine(L, i, M.std)).join('<br>')}</small>`;
   return backLink('Back', 'closeModules()') +
-    pageHead('Modules & lessons', 'Add a module to the lesson plan. Teachers tick each lesson’s Theory and Practical as they finish them, like the rest of the plan.') +
+    pageHead('Modules & lessons', 'See and edit the current lesson plan by month and grade, or add a new module. Teachers tick each Theory and Practical as they finish them.') +
+    planEditsToApprove(u) +
     (waiting.length ? `<h2 class="section-title">Changes waiting for your approval · ${waiting.length}</h2>${waiting.map((M) => `<section class="card mf-approve">
       <b>${esc(M.name)}</b><p class="hint" style="margin-top:2px">Edited by ${esc(M.pendingBy || '')} · ${fmtD((M.pendingAt || '').slice(0, 10))}</p>
       <div class="mf-diff"><div><span class="lpv-tag">Now</span><b>${esc(M.name)}</b>${summary(M)}</div><div><span class="lpv-tag act">Proposed</span><b>${esc(M.pending!.name)}</b>${summary({ ...M.pending!, std: M.pending!.std || M.std })}</div></div>
       <div class="btn-row"><button class="btn sm" onclick="decideModule('${M.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideModule('${M.id}',false)">${ic('x', 16)}Not approved</button></div></section>`).join('')}` : '') +
+    curPlanSection(u) +
     (MF.edit ? `<div class="notice brand">${ic('clipboard', 18)}<span>Editing <b>${esc(MF.name)}</b>${isTop(u) ? '' : ' — your changes go to Manish for approval; the module stays as it is until then'}.</span></div>` : '') +
-    `<section class="card" id="mfCard"><h3 class="card-title">${MF.edit ? 'Edit module' : 'Add a module'}</h3>
+    `<section class="card" id="mfCard"><h3 class="card-title">${MF.edit ? 'Edit module' : 'Add a new module'}</h3>
       <label class="field-l" for="mfName">Module name</label><input id="mfName" value="${esc(MF.name)}" placeholder="e.g. Solar car" oninput="mfSet('name',this.value)">
       <label class="field-l" for="mfStart">Starts on</label><input type="date" id="mfStart" value="${MF.start}" onchange="mfSet('start',this.value)">
       <span class="field-l">Teachers <span class="muted">(optional)</span></span>
@@ -2817,7 +2821,7 @@ function modulesView(u: User): string {
       ${sp.length ? `<p class="tm-count">${plural(MF.lessons.length, 'lesson')} · <span id="mfTotStd">${MF.stds.length ? 'Std ' + MF.stds.join(', ') : 'no grades yet'}</span> · <b>${fmtD(MF.start)} – ${fmtD(modEnd(draft))}</b></p>` : ''}
       <p class="err" id="mfErr" role="alert"></p>
       <button class="btn block cta" onclick="saveModule()">${ic(MF.edit ? 'check' : 'plus', 18)}${MF.edit ? (isTop(u) ? 'Save changes' : 'Send changes to Manish') : 'Add module to the plan'}</button>${MF.edit ? `<button class="btn ghost block" onclick="cancelEditModule()">Cancel editing</button>` : ''}</section>
-    <h2 class="section-title">Existing modules · edit or delete</h2>
+    <h2 class="section-title">Modules added in the app · edit or delete</h2>
     <div class="card list">${mine.length ? mine.map((M) => `<div class="row-item wrap-end"><span class="row-ic">${ic('book', 18)}</span><span class="row-main"><b>${esc(M.name)}</b>
         ${summary(M)}<small>by ${esc(M.by)}${M.scopeMod ? ` · ${esc(M.scopeMod)}'s teachers` : ''}</small>${M.pending ? `<small>${badge(`Edit by ${M.pendingBy} awaiting approval`, 'amber')}</small>` : ''}</span>
         <span class="row-end">${canEditModule(u, M) ? `<button class="btn ghost sm" onclick="editModule('${M.id}')">${ic('clipboard', 16)}Edit</button>${twoTap('pmod' + M.id, `delModule('${M.id}')`, 'Delete module')}` : ''}</span></div>`).join('')
@@ -2856,6 +2860,70 @@ function decideModule(id: string, ok: boolean): void {
 function delModule(id: string): void {
   const u = SESSION.get()!; const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !canEditModule(u, M)) return;
   STORE.remove('planModules', id); PENDING_DEL = ''; flash('ok', 'Module removed from the plan.'); render();
+}
+
+/* ---- Current lesson plan (the Excel plan), edited per month and grade ----
+   A coordinator's change waits for Parth/Manish; theirs applies at once. Ticks stay with the same week. */
+let CPV_M = ''; let CPV_S = 'I'; let CPE: { module: string; weeks: PlanWeek[] } | null = null;
+function setCPV(m: string, s: string): void { CPV_M = m; CPV_S = s; CPE = null; render(); }
+const planEditOf = (m: string, std: string) => STORE.get('planEdits').find((x) => x.m === m && x.std === std);
+const excelRow = (m: string, std: string) => (CURRICULUM as PlanRow[]).find((r) => r.m === m && r.std === std);
+const curRow = (m: string, std: string) => { const r = excelRow(m, std); const e = planEditOf(m, std); return r && e?.applied ? { ...r, ...e.applied } : r; };
+function startCurEdit(): void { const r = curRow(CPV_M, CPV_S); if (!r) return; const e = planEditOf(CPV_M, CPV_S);
+  const src = e?.pending || r; CPE = { module: src.module, weeks: src.weeks.map((w) => ({ ...w })) }; render(); }
+function cancelCurEdit(): void { CPE = null; render(); }
+function cpeSet(i: number, k: 't' | 'a', v: string): void { if (CPE && CPE.weeks[i]) CPE.weeks[i][k] = v; }
+function saveCurEdit(): void {
+  const u = SESSION.get()!; if (!canModules(u) || !CPE) return;
+  CPE.module = ($('cpeMod') as HTMLInputElement).value.trim() || CPE.module;
+  const data = { module: CPE.module, weeks: CPE.weeks.map((w) => w.brk ? { brk: w.brk } : { t: (w.t || '').trim(), a: (w.a || '').trim() }) };
+  const e = planEditOf(CPV_M, CPV_S); const rec = isTop(u) ? { applied: data, pending: null, pendingBy: null, pendingAt: null, by: u.name, at: new Date().toISOString() }
+    : { pending: data, pendingBy: u.name, pendingAt: new Date().toISOString() };
+  if (e) STORE.update('planEdits', e.id!, rec); else STORE.add('planEdits', { m: CPV_M, std: CPV_S, ...rec });
+  if (!isTop(u)) notify(topKeys(), `Lesson plan change to approve · Std ${CPV_S}, ${monthName(CPV_M)}`, `By ${u.name}`);
+  CPE = null; flash('ok', isTop(u) ? 'Lesson plan updated — teachers see it now.' : 'Sent to Manish for approval — the plan stays as it is until then.'); render();
+}
+function decidePlanEdit(id: string, ok: boolean): void {
+  const u = SESSION.get()!; if (!isTop(u)) return; const e = STORE.get('planEdits').find((x) => x.id === id); if (!e || !e.pending) return;
+  STORE.update('planEdits', id, { ...(ok ? { applied: e.pending, by: e.pendingBy || u.name, at: new Date().toISOString() } : {}), pending: null, pendingBy: null, pendingAt: null });
+  if (e.pendingBy) notify(['mod:' + e.pendingBy], ok ? `Lesson plan change approved · Std ${e.std}, ${monthName(e.m)}` : `Lesson plan change not approved · Std ${e.std}, ${monthName(e.m)}`, `By ${u.name}`);
+  flash('ok', ok ? 'Approved — teachers see the new plan.' : 'Not approved — the plan stays as it was.'); render();
+}
+const weekLines = (ws: PlanWeek[], idx?: number[]) => ws.map((w, k) => w.brk ? `<p class="cp-line muted"><b>Week ${(idx ? idx[k] : k) + 1}</b> ${esc(w.brk)}</p>`
+  : `<p class="cp-line"><b>Week ${(idx ? idx[k] : k) + 1}</b><span><span class="lpv-tag">Theory</span>${esc(w.t || '—')}</span><span><span class="lpv-tag act">Activity</span>${esc(w.a || '—')}</span></p>`).join('');
+// Parth/Manish: lesson plan changes waiting for approval (only the weeks that change).
+function planEditsToApprove(u: User): string {
+  if (!isTop(u)) return '';
+  const xs = STORE.get('planEdits').filter((e) => e.pending); if (!xs.length) return '';
+  return `<h2 class="section-title">Lesson plan changes waiting for your approval · ${xs.length}</h2>` + xs.map((e) => { const now = curRow(e.m, e.std)!; const p = e.pending!;
+    const changed = p.weeks.map((w, k) => (w.t || '') !== (now.weeks[k]?.t || '') || (w.a || '') !== (now.weeks[k]?.a || '') ? k : -1).filter((k) => k >= 0);
+    return `<section class="card mf-approve"><b>Std ${esc(e.std)} · ${monthName(e.m)}</b><p class="hint" style="margin-top:2px">Edited by ${esc(e.pendingBy || '')} · ${fmtD((e.pendingAt || '').slice(0, 10))}</p>
+      <div class="mf-diff"><div><span class="lpv-tag">Now</span><b>${esc(modName(now.module))}</b>${weekLines(changed.map((k) => now.weeks[k]), changed) || '<small>No week changes</small>'}</div>
+        <div><span class="lpv-tag act">Proposed</span><b>${esc(modName(p.module))}</b>${weekLines(changed.map((k) => p.weeks[k]), changed) || '<small>Only the module name changes</small>'}</div></div>
+      <div class="btn-row"><button class="btn sm" onclick="decidePlanEdit('${e.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decidePlanEdit('${e.id}',false)">${ic('x', 16)}Not approved</button></div></section>`; }).join('');
+}
+function curPlanSection(u: User): string {
+  const ms = planMonths().filter((x) => (CURRICULUM as PlanRow[]).some((r) => r.m === x)); const cur = todayStr().slice(0, 7);
+  const m = CPV_M || (ms.includes(cur) ? cur : ms[0]); CPV_M = m; const i = ms.indexOf(m); const s = CPV_S;
+  const r = curRow(m, s); const e = planEditOf(m, s);
+  const added = planRows().filter((x) => x.src && x.m === m && x.std === s);
+  return `<h2 class="section-title">Current lesson plan</h2>
+    <section class="card week-nav"><button class="icon-btn" aria-label="Previous month" onclick="setCPV('${ms[i - 1] || m}','${s}')"${i <= 0 ? ' disabled' : ''}>${ic('chevL')}</button>
+      <div><b>${monthName(m)}</b><small>Std ${s}</small></div>
+      <button class="icon-btn" aria-label="Next month" onclick="setCPV('${ms[i + 1] || m}','${s}')"${i >= ms.length - 1 ? ' disabled' : ''}>${ic('chevR')}</button></section>
+    <div class="chips lpv-stds" role="group" aria-label="Grade">${STDS.map((x) => `<button class="chip${x === s ? ' on' : ''}" aria-pressed="${x === s}" onclick="setCPV('${m}','${x}')">Std ${x}</button>`).join('')}</div>
+    ${!r ? `<div class="card">${empty('book', 'Nothing planned', `No lessons for Std ${s} in ${monthName(m)}.`)}</div>`
+      : CPE ? `<section class="card" id="cpeCard"><h3 class="card-title">Edit Std ${s} · ${monthName(m)}</h3>
+        <label class="field-l" for="cpeMod">Module</label><input id="cpeMod" value="${esc(CPE.module)}">
+        ${CPE.weeks.map((w, k) => w.brk ? `<p class="cp-line muted"><b>Week ${k + 1}</b> ${esc(w.brk)} — no lessons</p>` : `<div class="mf-lesson"><div class="mf-top"><b>Week ${k + 1}</b><small>${wkLabel(m, k + 1)}</small></div>
+          <label class="field-l" for="cpeT${k}">Theory</label><textarea id="cpeT${k}" rows="2" oninput="cpeSet(${k},'t',this.value)">${esc(w.t || '')}</textarea>
+          <label class="field-l" for="cpeA${k}">Activity</label><textarea id="cpeA${k}" rows="2" oninput="cpeSet(${k},'a',this.value)">${esc(w.a || '')}</textarea></div>`).join('')}
+        <p class="hint">Leave a box empty to drop that part. Teachers' ticks stay with the same week.</p>
+        <button class="btn block cta" onclick="saveCurEdit()">${ic('check', 18)}${isTop(u) ? 'Save changes' : 'Send changes to Manish'}</button><button class="btn ghost block" onclick="cancelCurEdit()">Cancel</button></section>`
+      : `<section class="card lpv"><div class="card-head"><h3 class="card-title" style="margin:0">${esc(modName(r.module))}</h3><button class="btn ghost sm" onclick="startCurEdit()">${ic('clipboard', 16)}Edit</button></div>
+        ${e?.pending ? `<p>${badge(`Change by ${e.pendingBy} awaiting approval`, 'amber')}</p>` : e?.applied ? `<p class="hint" style="margin-top:0">Changed from the Excel plan by ${esc(e.by || '')}</p>` : ''}
+        ${weekLines(r.weeks)}</section>`}
+    ${added.length ? `<p class="hint">Also in Std ${s} this month — added in the app: ${Array.from(new Set(added.map((x) => esc(x.module)))).join(', ')} (edit below).</p>` : ''}`;
 }
 
 /* ================= profile menu (tap your photo) and the pages it opens ================= */

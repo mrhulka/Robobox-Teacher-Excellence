@@ -130,6 +130,12 @@ score per heading (Academic & Syllabus, Practical Learning, Overall Experience =
 out). "Download scores" (teacher page: that teacher · coordinator's Teachers tab: her teachers · leadership: everyone)
 takes a From/To date and gives three sheets: scores by heading, every parameter and sub-point, and averages per teacher.
 
+## Current lesson plan (editable)
+Menu → Modules starts with the current plan: pick the month and grade to see the module and each week's Theory and
+Activity, then Edit. Coordinators' edits wait for Parth/Manish (Now vs Proposed, only the changed weeks); theirs apply at
+once. Edits are stored per month and grade (`planEdits`) and laid over the Excel plan in `planRows()`, so teachers' ticks
+stay with the same week.
+
 ## Modules & lessons (added in the app)
 Coordinators (for their teachers) and Parth/Manish add a module from the menu (Modules): name, start date,
 optional teachers (else every teacher of that standard in the coordinator's team, or everyone for Manish/Parth), the

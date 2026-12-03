@@ -66,6 +66,8 @@ interface PlanModule { id?: string; name: string; std: string; start: string; te
 type PlanPart = 'theory' | 'activity';
 // A teacher's tick on one part, or her carry-forward request for it (to = the month it moves to, once approved).
 interface PlanMark { id?: string; teacher: string; month: string; std: string; week: number; part: PlanPart; src?: string; state: 'done' | 'carry'; reason?: string; carry?: 'Pending' | 'Approved' | 'Rejected'; to?: string; decidedBy?: string; decidedAt?: string; at: string; doneAt?: string; }
+// A change to the Excel plan for one month and grade: applied (live) and/or pending (a coordinator's, waiting for Parth/Manish).
+interface PlanEdit { id?: string; m: string; std: string; applied?: { module: string; weeks: PlanWeek[] } | null; pending?: { module: string; weeks: PlanWeek[] } | null; pendingBy?: string | null; pendingAt?: string | null; by?: string; at?: string; }
 interface Password { id?: string; key: string; hash: string; }
 interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done' | 'Not visited'; reason?: string; reasonAt?: string; }
 // Cover: teachers sent to another school for some days. That school unlocks for their check-in on those days.
@@ -78,7 +80,7 @@ interface Collections {
   attendance: Attendance[]; feedback: Feedback[]; leaves: Leave[];
   requests: Requisition[]; tasks: Task[]; materials: Material[]; plans: VisitPlan[];
   notices: Notice[]; holidays: Holiday[]; events: SchoolEvent[];
-  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[]; planModules: PlanModule[];
+  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[]; planModules: PlanModule[]; planEdits: PlanEdit[];
 }
 
 interface Kit { id: string; name: string; items: [string, number | string][]; } // [component, standard kit qty]

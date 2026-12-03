@@ -888,3 +888,6 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .dd>summary .i{transform:rotate(90deg);transition:transform .15s}
 .dd[open]>summary .i{transform:rotate(-90deg)}
 .dd .picks{padding:4px 12px 12px}
+.cp-line{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;margin:0;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+.cp-line span{grid-column:2}
+.cp-line.muted{color:var(--muted)}
