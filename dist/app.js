@@ -2285,19 +2285,20 @@ function mVisit(u) {
     const ci = checkinToday(u.name);
     const todays = STORE.get('plans').filter((p) => p.mod === u.name && p.status === 'Planned' && p.date === todayStr());
     const evToday = eventsFor(u).filter((e) => eventOn(e, todayStr()));
+    const inNow = !!ci && !ci.outAt;
     const pre = ci ? ci.school : (todays[0] || { school: '' }).school;
     return pageHead('School visit', `Check in when you reach the school and check out when you leave (within ${CONFIG.geofenceMeters} m). The review form opens after you've checked in.`) +
         (evToday.length ? `<div class="notice info">${ic('flag', 18)}<span>Today at your schools: ${evToday.map((e) => `<b>${esc(e.title || e.type)}</b> at ${esc(schoolName(e.school))}`).join(', ')}</span></div>` : '') +
         (todays.length ? `<div class="notice brand">${ic('calendar', 18)}<span>Planned today: <b>${todays.map((p) => esc(schoolName(p.school))).join(', ')}</b></span></div>` : '') +
         (ci ? `<section class="card checkin hero"><div class="checked"><span class="tick" aria-hidden="true"><span class="burst"></span>${ic('check', 26)}</span><div>
         <b>${ci.outAt ? 'Visit done at' : 'Checked in at'} ${esc(schoolName(ci.school))}</b><small>${fmtLong(ci.date)} · reached at ${fmtT(ci.at)}${ci.outAt ? ` · left at ${fmtT(ci.outAt)} · ${stayText(ci)} at the school` : ` · ${ci.dist} m from the school`}</small></div></div>
-        ${ci.outAt ? '' : `<button class="btn block cta" onclick="startReview('${ci.id}')">${ic('clipboard', 18)}Review a teacher here</button>
-        <button class="btn block dark" onclick="checkOutSchool('${ci.id}')">${ic('logout', 18)}Check out of ${esc(schoolLabel(schoolName(ci.school)))}</button>`}</section>` : '') +
-        `<section class="card"><h3 class="card-title">${ci ? 'Moved to another school?' : 'Check in at a school'}</h3>
+        ${ci.outAt ? '' : `<button class="btn block cta" onclick="startReview('${ci.id}')">${ic('clipboard', 18)}Review a teacher here</button>`}</section>` : '') +
+        `<section class="card"><h3 class="card-title">${inNow ? 'Leaving the school?' : ci ? 'Next school' : 'Check in at a school'}</h3>
       <label class="field-l" for="vSchool">School</label>
-      <select id="vSchool" onchange="drawFence();locateMe(false)">${schools.map((s) => `<option value="${s.id}"${s.id === pre ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+      <select id="vSchool" onchange="drawFence();locateMe(false)"${inNow ? ' disabled' : ''}>${schools.map((s) => `<option value="${s.id}"${s.id === pre ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
       ${fenceBox('vSchool')}
-      <button class="btn block${ci ? ' ghost' : ''}" onclick="checkInSchool()">${ic('login', 18)}Check in at this school</button>
+      ${inNow ? `<button class="btn block dark" onclick="checkOutSchool('${ci.id}')">${ic('logout', 18)}Check out of ${esc(schoolLabel(schoolName(ci.school)))}</button>`
+            : `<button class="btn block cta" onclick="checkInSchool()">${ic('login', 18)}Check in at this school</button>`}
     </section>
     ${notVisitedCard(u)}
     <h2 class="section-title">School locations · ${schools.filter((s) => s.lat != null).length}/${schools.length} set</h2>
@@ -2344,10 +2345,6 @@ async function checkOutSchool(id) {
         flash('err', e.message);
     }
 }
-function finishVisit() { const u = SESSION.get(); const c = VISIT && STORE.get('modCheckins').find((x) => x.mod === u.name && x.at === VISIT.inAt); if (c)
-    void checkOutSchool(c.id);
-else
-    cancelVisit(); }
 async function checkInSchool() {
     const u = SESSION.get();
     const school = STORE.school($('vSchool').value);
@@ -2388,7 +2385,6 @@ function mForm() {
         const done = (n) => STORE.get('feedback').filter((f) => f.mod === u.name && f.teacher === n && f.school === v.school && f.date === todayStr());
         return backLink('Visit', 'cancelVisit()') + pageHead(esc(school.name), `Checked in at ${fmtT(v.inAt)} — pick the teacher you observed. Write one review per class you watch; pick the same teacher again for the next one.`) +
             `<div class="card list">${teachersAtSchool(school.id).map((t) => `<button class="row-item tap" onclick="pickVisitTeacher('${esc(t.name)}')"><span class="avatar">${initials(t.name)}</span><span class="row-main"><b>${esc(t.name)}</b>${done(t.name).length ? `<small>${plural(done(t.name).length, 'review')} today · ${esc(done(t.name).map((f) => f.grade + ' · ' + f.module).join(' | '))}</small>` : ''}</span><span class="row-end">${done(t.name).length ? badge('Reviewed', 'green') : ''}${leaveOn(t.name) ? badge('On leave', 'amber') : ''}${ic('chevR', 18)}</span></button>`).join('')}</div>
-      <button class="btn block dark" onclick="finishVisit()">${ic('logout', 18)}Finish visit — check out</button>
       <button class="btn ghost block" onclick="cancelVisit()">Back to Visit</button>`;
     }
     const rq = (id, label) => `<div class="q"><div class="qt">${esc(label)}</div>
