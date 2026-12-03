@@ -477,7 +477,6 @@ function render(): void {
       <img class="logo-img" src="assets/logo-mark.webp" width="75" height="28" alt="The Robobox">
       <nav class="topnav" aria-label="Main">${tabs.map((t) => `<button class="${t.id === active ? 'on' : ''}" ${t.id === active ? 'aria-current="page"' : ''} onclick="go('${t.id}')">${ic(t.icon, 18)}<span>${t.label}</span>${dot(t)}</button>`).join('')}</nav>
       <button class="user-chip" onclick="toggleMenu()" ${gate ? 'disabled' : ''} aria-haspopup="menu" aria-expanded="${MENU}" aria-label="Menu — ${esc(u.name)}, ${esc(roleLabel)}">${face(u.role, u.name, 'avatar sm')}<span class="who"><b>${esc(u.name)}</b><small>${esc(roleLabel)}</small></span></button>
-      <button class="icon-btn" onclick="logout()" aria-label="Sign out" title="Sign out">${ic('logout')}</button>
       ${gate ? '' : menuPop(u)}
     </header>
     ${testBar(u)}<main class="wrap" id="main">${gate || PROF ? profileView(u, gate) : PAGE ? pageView(u) : installCard() + VIEWS[u.role + ':' + active](u)}</main>
@@ -1574,7 +1573,7 @@ function mTeachers(u: User): string {
       ${away.map((l) => `<div class="row-item compact"><span class="avatar">${initials(l.teacher)}</span><span class="row-main"><b>${esc(l.teacher)}</b><small>${esc(l.type)} · ${fmtD(l.from)}${l.to !== l.from ? '–' + fmtD(l.to) : ''}</small></span><span class="row-end">${leaveCovers(l, today) ? badge('On leave today', 'amber') : badge('Upcoming', 'neutral')}</span></div>`).join('')}
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
-  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="openSat()">${ic('calendar', 16)}Saturday work</button><button class="btn ghost sm" onclick="openModules()">${ic('book', 16)}Modules & lessons</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
+  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
     visitTargetCard(u) + timingsCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
     `<div class="card list" id="tList">${ts.map((t) => {
       const rag = teacherRag(t.name); const lv = leaveOn(t.name);
@@ -1923,9 +1922,9 @@ function cTeachers(u: User): string {
   const ts = STORE.get('teachers').map((t) => ({ t, rag: teacherRag(t.name) })).sort((a, b) => order[a.rag.key] - order[b.rag.key]);
   const tabs = segTabs('Teachers', CTS, 'setCts', [['teachers', 'Performance', 'chart'], ['plans', 'Lesson plans', 'book'], ...(canSeeProfiles(u) ? [['profiles', 'Profiles', 'users'] as [string, string, string]] : [])]);
   if (CTS === 'profiles' && canSeeProfiles(u)) return pageHead('Teachers', 'Profiles of every teacher and coordinator, and upcoming birthdays.', `<button class="btn ghost sm" onclick="reportProfiles()">${ic('download', 16)}Profiles</button>`) + tabs + profilesAdmin();
-  if (CTS === 'plans') return pageHead('Teachers', 'Lesson plan progress — Theory and Activity ticked separately, by standard.', canModules(u) ? `<button class="btn sm" onclick="openModules()">${ic('book', 16)}Modules & lessons</button>` : '') + tabs + plansAdmin(u);
+  if (CTS === 'plans') return pageHead('Teachers', 'Lesson plan progress — Theory and Activity ticked separately, by standard. Add modules from the menu (tap your photo) → Modules.') + tabs + plansAdmin(u);
   return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.',
-    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="openSat()">${ic('calendar', 16)}Saturday work</button><button class="btn ghost sm" onclick="openModules()">${ic('book', 16)}Modules & lessons</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
+    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
     tabs + searchBox('tTable', 'Search teacher or coordinator') +
     `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th>Coordinator</th><th class="num">Visits</th><th class="num">Score</th><th class="num">Growth</th><th>Status</th></tr></thead><tbody id="tTable">
     ${ts.map(({ t, rag }) => { const g = teacherGrowth(t.name); return `<tr tabindex="0" data-q="${esc((t.name + ' ' + t.mod).toLowerCase())}" onclick="openTeacher('${esc(t.name)}')" onkeydown="if(event.key==='Enter')openTeacher('${esc(t.name)}')">
@@ -2551,7 +2550,6 @@ function specialReqCard(u: User): string {
 /* ================= cover: teachers sent to another school for some days ================= */
 let ASG: '' | 'change' | 'sat' = ''; // school change form, or Saturday work form
 function openAssign(): void { ASG = 'change'; SEL = null; ADDM = false; render(); entered(); }
-function openSat(): void { ASG = 'sat'; SEL = null; ADDM = false; render(); entered(); }
 function closeAssign(): void { ASG = ''; PAGE = ''; render(); entered(); }
 const satOn = (name: string, date = todayStr()) => STORE.get('assignments').find((x) => x.sat && x.teachers.includes(name) && x.from <= date && date <= x.to);
 const nextSat = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 6) d = addDays(d, 1); return d; };
@@ -2567,7 +2565,7 @@ function assignForm(u: User): string {
   const mine = new Set(ts.map((t) => t.name)); const today = todayStr();
   const sat = ASG === 'sat';
   const list = STORE.get('assignments').filter((x) => !!x.sat === sat && x.to >= today && (u.role !== 'mod' || x.teachers.some((n) => mine.has(n)) || STORE.school(x.school)?.mod === u.name)).sort((a, b) => a.from.localeCompare(b.from));
-  return backLink(u.role === 'mod' ? 'My teachers' : 'Teachers', 'closeAssign()') +
+  return backLink('Back', 'closeAssign()') +
     (sat ? pageHead('Saturday work', 'Saturdays are worked only when needed. The Saturday you assign becomes a working day for these teachers — counted in their attendance, with the times you set.')
       : pageHead('School change', 'Send teachers to another school for some days. That school opens for their check-in on those days only.')) +
     `<section class="card">
@@ -2724,7 +2722,6 @@ function cancelEditModule(): void { MF = { name: '', std: MF.std, start: nextMon
 let MODV = false;
 const newLesson = (): PlanLesson => ({ name: '', theory: true, activity: true, weeks: 1 });
 let MF: { name: string; std: string; start: string; lessons: PlanLesson[]; edit?: string; teachers?: string[] } = { name: '', std: 'I', start: '', lessons: [newLesson()] };
-function openModules(): void { MODV = true; SEL = null; ADDM = false; ASG = ''; if (!MF.start) MF.start = nextMonday(); render(); entered(); }
 function closeModules(): void { MODV = false; PAGE = ''; MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; render(); entered(); }
 const nextMonday = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 1) d = addDays(d, 1); return d; };
 // The draft lives in MF; inputs write into it, and anything that changes dates or the number of rows redraws.
@@ -2743,7 +2740,7 @@ function modulesView(u: User): string {
   const ts = (u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).slice().sort((a, b) => a.name.localeCompare(b.name));
   const ds = MF.start ? mfDates(MF.start, MF.lessons) : []; const weeks = MF.lessons.reduce((a, L) => a + L.weeks, 0);
   const mine = STORE.get('planModules').filter((M) => u.role !== 'mod' || M.scopeMod === u.name || !M.scopeMod).sort((a, b) => b.start.localeCompare(a.start));
-  return backLink(u.role === 'mod' ? 'My teachers' : 'Teachers', 'closeModules()') +
+  return backLink('Back', 'closeModules()') +
     (MF.edit ? `<div class="notice brand">${ic('clipboard', 18)}<span>Editing <b>${esc(MF.name)}</b> — change anything below and save. Ticks teachers already made stay with the same lesson numbers.</span></div>` : '') +
     pageHead('Modules & lessons', 'Add a module to the lesson plan. Teachers tick each lesson’s Theory and Practical as they finish them, like the rest of the plan.') +
     `<section class="card">
