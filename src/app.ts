@@ -1651,7 +1651,7 @@ function dlScores(): void {
   if (!fbs.length) { setErr('scErr', 'No visits in those dates.'); return; }
   setErr('scErr', '');
   const P = CONFIG.pillars; const fx = (v: number | null | undefined) => v == null ? '' : Number(v.toFixed(2));
-  const heads: unknown[][] = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Modules', 'Students', 'Overall score', 'Status', ...P.map((p) => p.name), 'Independent?', 'Improvement area', 'Action', 'Action plan', 'Next visit']];
+  const heads: unknown[][] = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Lesson / topic', 'Students', 'Overall score', 'Status', ...P.map((p) => p.name), 'Independent?', 'Improvement area', 'Action', 'Action plan', 'Next visit']];
   const every: unknown[][] = [['Teacher', 'Date', 'Coordinator', 'School', ...P.flatMap((p) => [`${p.id} · ${p.name} (heading)`, ...p.q.map((q) => `${q[0]} · ${q[1]}`)]), ...CONFIG.critical.map((c) => `${c[0]} · ${c[1]}`)]];
   const avg: unknown[][] = [['Teacher', 'Coordinator', 'Visits', 'Overall average', ...P.map((p) => p.name), 'First visit', 'Last visit']];
   fbs.forEach((f) => {
@@ -1756,7 +1756,8 @@ function mForm(): string {
   return backLink('Teachers', 'backToPickTeacher()') + pageHead('Visit feedback', `${esc(v.teacher)} · ${esc(school.name)} · ${fmtD(today)}`) +
     `<section class="card">
       <span class="field-l">Standards observed <span class="req-tag">Pick all that apply</span></span><div class="picks">${MEMBER_GRADES.map((g) => pick('vGrade', g, g, (STORE.teacher(v.teacher!)?.grades || []).length === 1 && STORE.teacher(v.teacher!)!.grades![0] === g)).join('')}</div><p class="err" id="vGradeErr" role="alert"></p>
-      <span class="field-l">Modules observed <span class="req-tag">Pick all that apply</span></span><div class="picks">${CONFIG.modules.map((m) => pick('vModule', m, m)).join('')}</div><p class="err" id="vModuleErr" role="alert"></p>
+      <label class="field-l" for="vMod">Module <span class="muted">(optional)</span></label><select id="vMod"><option value="">Not tied to a module</option>${visitModules().map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+      <label class="field-l" for="vTopic">Lesson or topic observed <span class="muted">(optional)</span></label><input id="vTopic" placeholder="Anything — e.g. Line follower assembly, revision, a school project">
       <label class="field-l" for="vStudents">Students present</label><input id="vStudents" type="number" inputmode="numeric" min="0" value="0"></section>
     <div class="rag-sticky"><span><b>Auto status</b><small>Calculated from your ratings — not set manually</small></span><span id="ragLive">${ragLiveHtml(v)}</span></div>
     ${CONFIG.pillars.map((p) => `<h2 class="section-title">${p.id} · ${p.name}</h2><section class="card">${p.q.map((q) => rq(q[0], q[0] + '. ' + q[1])).join('')}</section>`).join('')}
@@ -1778,6 +1779,11 @@ function mForm(): string {
       <p class="err" id="jNextErr" role="alert"></p></section>
     <button class="btn block lg" onclick="submitVisit()">${ic('check', 18)}Submit feedback</button>`;
 }
+// Modules in this month's plan (the Excel plan and modules added in the app), for the optional pick on a visit.
+function visitModules(): string[] {
+  const m = todayStr().slice(0, 7); const rows = planRows(); const cur = rows.filter((r) => r.m === m);
+  return Array.from(new Set((cur.length ? cur : rows).map((r) => modName(r.module)))).sort();
+}
 function ragLiveHtml(v: Visit): string {
   const hasInput = Object.values(v.ratings).some((x) => typeof x === 'number') || Object.values(v.critical).some((x) => x && x !== '');
   return hasInput ? ragPill(computeRag(v.ratings, v.critical)) : badge('Awaiting ratings');
@@ -1794,19 +1800,19 @@ function setRate(btn: HTMLElement, id: string, v: number | 'na'): void { VISIT!.
 function submitVisit(): void {
   const u = SESSION.get()!; const v = VISIT!; const today = todayStr();
   const actionPlan = $('jPlan').value.trim(); const nextVisit = $('jNext').value;
-  const grades = picked('vGrade'), modules = picked('vModule');
+  const grades = picked('vGrade'); const topic = [$('vMod').value, $('vTopic').value.trim()].filter(Boolean).join(' · '); // module optional, plus any lesson or topic
   const planErr = actionPlan.length < 10 ? 'Write a short action plan — at least a sentence.' : '';
   const nextErr = !nextVisit ? 'Pick the next visit date.' : nextVisit <= today ? 'The next visit must be after today.' : '';
-  setErr('vGradeErr', grades.length ? '' : 'Pick the standard(s) you observed.'); setErr('vModuleErr', modules.length ? '' : 'Pick the module(s) you observed.');
+  setErr('vGradeErr', grades.length ? '' : 'Pick the standard(s) you observed.');
   setErr('jPlanErr', planErr); setErr('jNextErr', nextErr);
-  if (!grades.length || !modules.length) { flash('err', 'Pick the standards and modules you observed.'); window.scrollTo(0, 0); return; }
+  if (!grades.length) { flash('err', 'Pick the standards you observed.'); window.scrollTo(0, 0); return; }
   if (planErr || nextErr) { (planErr ? $('jPlan') : $('ncBox')).scrollIntoView({ block: 'center' }); flash('err', 'Add the action plan and next visit date.'); return; }
   const ratings: Record<string, number> = {};
   Object.entries(v.ratings).forEach(([k, val]) => { if (typeof val === 'number') ratings[k] = val; });
   const safety = v.critical['N9'] === 'Yes';
   const fb: Feedback = {
     mod: u.name, teacher: v.teacher as string, school: v.school, date: today,
-    grade: grades.join(', '), module: modules.join(', '), grades, modules, students: +$('vStudents').value || 0,
+    grade: grades.join(', '), module: topic, grades, ...(topic ? { modules: [topic] } : {}), students: +$('vStudents').value || 0,
     ratings, critical: v.critical,
     judgement: { independence: $('jInd').value, improvement: $('jImp').value, action: $('jAct').value },
     rag: computeRag(v.ratings, v.critical), note: $('jNote').value, safety, score: null, actionPlan, nextVisit,
@@ -2194,7 +2200,7 @@ function reportCoords(): void {
   downloadXLSX(`robobox-coordinators-${todayStr()}.xlsx`, rows, 'Coordinators');
 }
 function reportVisits(): void { // every visit, dated — pivot in Excel for growth/degrowth over time
-  const rows: unknown[][] = [['Date', 'Coordinator', 'Teacher', 'School', 'Grade', 'Module', 'Students', 'Score', 'RAG', 'Improvement', 'Action', 'Action plan', 'Next visit', 'Checked in at', 'Distance at check-in (m)']];
+  const rows: unknown[][] = [['Date', 'Coordinator', 'Teacher', 'School', 'Grade', 'Lesson / topic', 'Students', 'Score', 'RAG', 'Improvement', 'Action', 'Action plan', 'Next visit', 'Checked in at', 'Distance at check-in (m)']];
   STORE.get('feedback').slice().sort((a, b) => a.date.localeCompare(b.date)).forEach((f) => {
     rows.push([f.date, f.mod, f.teacher, schoolName(f.school), f.grade, f.module, f.students, f.score != null ? f.score.toFixed(2) : '', f.rag, f.judgement.improvement, f.judgement.action, f.actionPlan || '', f.nextVisit || '',
       f.inAt ? fmtT(f.inAt) : '', f.inDist ?? '']);
@@ -2467,7 +2473,7 @@ function teacherMonthHtml(name: string, month: string): string {
     <h2>Modules</h2>${rpKpis([['Completed', mods.filter((m) => m.status === 'Completed').length], ['In progress', mods.filter((m) => m.status === 'In progress').length], ['Not started', mods.filter((m) => m.status === 'Not started').length]])}
     ${rpTable(['Module', 'Status', 'Sessions done'], mods.map((m) => [m.name, m.status, `${m.done} of ${m.sessions}`]), 'No modules scheduled this month.')}
     ${rpTable(['Week', 'Std', 'Part', 'Lesson', 'Status', 'Reason'], ss.map((s) => [`Wk ${s.week}`, s.std, s.part, s.text, s.st, s.reason]), 'No lessons this month.')}
-    <h2>Coordinator visits</h2>${rpTable(['Date', 'Coordinator', 'School', 'Standards', 'Modules'], visits.map((f) => [fmtD(f.date), f.mod, schoolLabel(schoolName(f.school)), f.grade, f.module]), 'No visits this month.')}
+    <h2>Coordinator visits</h2>${rpTable(['Date', 'Coordinator', 'School', 'Standards', 'Lesson / topic'], visits.map((f) => [fmtD(f.date), f.mod, schoolLabel(schoolName(f.school)), f.grade, f.module]), 'No visits this month.')}
     ${covers.length ? `<h2>School changes</h2>${rpTable(['School', 'From', 'To', 'Reason'], covers.map((x) => [schoolLabel(schoolName(x.school)), fmtD(x.from), fmtD(x.to), x.reason]))}` : ''}
     <h2>Leave</h2>${rpTable(['Type', 'From', 'To', 'Status'], leaves.map((l) => [l.type, fmtD(l.from), fmtD(l.to), l.status]), 'No leave this month.')}
     <h2>Component requests</h2>${rpTable(['Ref', 'Project', 'Status'], reqs.map((r) => [r.ref || '', kitLabel(r.project), reqStatus(r)]), 'No requests this month.')}
@@ -2498,7 +2504,7 @@ function teacherBook(names: string[], filename: string): void {
   const lessons: unknown[][] = [['Teacher', 'Week starting', 'Week', 'Std', 'Module', 'Part', 'Lesson', 'Status', 'Reason', 'Done at']];
   const modules: unknown[][] = [['Teacher', 'Module', 'Lesson parts', 'Done', 'Status']];
   const att: unknown[][] = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Late (min)', 'Left early (min)', 'Worked late (min)', 'Why late', 'School in', 'School out', 'Distance in (m)']];
-  const reviews: unknown[][] = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Modules', 'Students', 'Score', 'RAG', 'Independent?', 'Improvement area', 'Action', 'Observation', 'Action plan', 'Next visit', ...qids, ...CONFIG.critical.map((c) => c[0])]];
+  const reviews: unknown[][] = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Lesson / topic', 'Students', 'Score', 'RAG', 'Independent?', 'Improvement area', 'Action', 'Observation', 'Action plan', 'Next visit', ...qids, ...CONFIG.critical.map((c) => c[0])]];
   const leave: unknown[][] = [['Teacher', 'Type', 'From', 'To', 'Reason', 'Status', 'Decided by']];
   const reqs: unknown[][] = [['Teacher', 'Ref', 'Placed', 'School', 'Project', 'Components', 'Status', 'Special case', 'Special reason', 'Decided by', 'Expected', 'Fulfilled']];
   const tasks: unknown[][] = [['Teacher', 'Task', 'Detail', 'Due', 'From', 'Status', 'Done at']];
