@@ -58,8 +58,11 @@ interface PlanWeek { t?: string; a?: string; brk?: string; }
 // src/from/to/lesson/teachers/scopeMod are set on rows built from a module added in the app (see PlanModule).
 interface PlanRow { m: string; std: string; module: string; weeks: PlanWeek[]; src?: string; from?: string; to?: string; lesson?: string; teachers?: string[]; scopeMod?: string; }
 // A module added by a coordinator or Manish: lessons run one after another from `start`, each for `weeks` weeks.
-interface PlanLesson { name: string; theory: boolean; activity: boolean; weeks: number; }
-interface PlanModule { id?: string; name: string; std: string; start: string; teachers: string[]; lessons: PlanLesson[]; by: string; scopeMod?: string; at: string; }
+// stds = the lesson's standards; tWeeks/aWeeks = weeks of Theory, then Practical (0 = none). theory/activity/weeks: older lessons (one span for both).
+interface PlanLesson { name: string; stds?: string[]; tWeeks?: number; aWeeks?: number; theory?: boolean; activity?: boolean; weeks?: number; }
+type PlanModuleDraft = { name: string; std: string; start: string; teachers: string[]; lessons: PlanLesson[] };
+// pending = a coordinator's edit waiting for Parth/Manish (null once decided).
+interface PlanModule { id?: string; name: string; std: string; start: string; teachers: string[]; lessons: PlanLesson[]; by: string; scopeMod?: string; at: string; pending?: PlanModuleDraft | null; pendingBy?: string | null; pendingAt?: string | null; }
 type PlanPart = 'theory' | 'activity';
 // A teacher's tick on one part, or her carry-forward request for it (to = the month it moves to, once approved).
 interface PlanMark { id?: string; teacher: string; month: string; std: string; week: number; part: PlanPart; src?: string; state: 'done' | 'carry'; reason?: string; carry?: 'Pending' | 'Approved' | 'Rejected'; to?: string; decidedBy?: string; decidedAt?: string; at: string; doneAt?: string; }

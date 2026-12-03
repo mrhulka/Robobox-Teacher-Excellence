@@ -1086,11 +1086,11 @@ const modName = (s: string) => s.split(' ').map((w, i) => i && /^(TO|OF|AND|IN|W
 // The Excel plan plus modules added in the app. Each added lesson is its own row, starting when the one before ends.
 function customRows(): PlanRow[] {
   const out: PlanRow[] = [];
-  STORE.get('planModules').forEach((M) => { let d = M.start; M.lessons.forEach((L, i) => {
-    const end = addDays(d, Math.max(1, L.weeks) * 7 - 1); const w = Math.min(4, Math.ceil(Number(d.slice(8, 10)) / 7));
-    const weeks: PlanWeek[] = [{}, {}, {}, {}]; weeks[w - 1] = { t: L.theory ? L.name : '', a: L.activity ? L.name : '' };
-    out.push({ m: d.slice(0, 7), std: M.std, module: M.name, weeks, src: `${M.id}_${i}`, from: d, to: end, lesson: `Lesson ${i + 1} of ${M.lessons.length}: ${L.name}`, teachers: M.teachers, scopeMod: M.scopeMod });
-    d = addDays(end, 1); }); });
+  // One row per lesson, standard and part (Theory, Practical), each with its own dates.
+  STORE.get('planModules').forEach((M) => { const sp = lessonSpans(M.start, M.lessons, M.std); M.lessons.forEach((L, i) => { const n = lessonNorm(L, M.std);
+    n.stds.forEach((std) => ([['t', sp[i].t], ['a', sp[i].a]] as ['t' | 'a', [string, string] | undefined][]).forEach(([k, span]) => { if (!span) return;
+      const w = Math.min(4, Math.ceil(Number(span[0].slice(8, 10)) / 7)); const weeks: PlanWeek[] = [{}, {}, {}, {}]; weeks[w - 1] = { [k]: n.name };
+      out.push({ m: span[0].slice(0, 7), std, module: M.name, weeks, src: `${M.id}_${i}`, from: span[0], to: span[1], lesson: `Lesson ${i + 1} of ${M.lessons.length}: ${n.name}`, teachers: M.teachers, scopeMod: M.scopeMod }); })); }); });
   return out;
 }
 const planRows = () => (CURRICULUM as PlanRow[]).concat(customRows());
@@ -1105,8 +1105,10 @@ function stdsOf(name: string): string[] {
   const g = (STORE.teacher(name)?.grades || []).map((x) => STDS[gradeNum(x) - 1]).filter(Boolean);
   return g.length ? Array.from(new Set(g)) : TEST_NAMES.includes(name) ? ['III', 'IV'] : [];
 }
-const pmId = (teacher: string, m: string, std: string, w: number, part: string, src = '') => ('pm_' + (src ? [teacher, 'c', src, part] : [teacher, m, std, w, part]).join('_')).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 110);
-const markOf = (teacher: string, m: string, std: string, w: number, part: string, src = '') => STORE.get('planMarks').find((x) => x.id === pmId(teacher, m, std, w, part, src));
+const pmId = (teacher: string, m: string, std: string, w: number, part: string, src = '') => ('pm_' + (src ? [teacher, 'c', src, std, part] : [teacher, m, std, w, part]).join('_')).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 110);
+// Ticks made on an added lesson before lessons had several standards were saved without the standard: still found.
+const markOf = (teacher: string, m: string, std: string, w: number, part: string, src = '') => { const ms = STORE.get('planMarks'); const id = pmId(teacher, m, std, w, part, src);
+  return ms.find((x) => x.id === id) || (src ? ms.find((x) => x.id === ('pm_' + [teacher, 'c', src, part].join('_')).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 110)) : undefined); };
 type ItemSt = 'done' | 'asked' | 'carried' | 'overdue' | 'due' | 'later';
 interface PItem { m: string; std: string; module: string; week: number; part: PlanPart; text: string; from: string; to: string; due: string; mark?: PlanMark; st: ItemSt; src: string; lesson?: string; }
 // Every lesson part for a teacher in the given months (by the month it was planned for).
@@ -1154,13 +1156,21 @@ function tLessons(u: User): string {
       const its = items.filter((x) => x.week === w && !(x.mark?.carry === 'Approved' && x.st !== 'done'));
       const gone = items.filter((x) => x.week === w && x.mark?.carry === 'Approved' && x.st !== 'done');
       // A holiday week has no Excel lessons, but a module added in the app may still run through it.
-      const added = brk ? rows.filter((r) => r.src).map((r) => { const mine = (x: PItem) => x.src === r.src; return lessonCard(u, r.std, r.module, w, its.filter(mine), gone.filter(mine), r.lesson ? `${esc(r.lesson)} · ${fmtD(r.from)}–${fmtD(r.to)}` : ''); }).join('') : '';
+      const added = brk ? cardsFor(u, rows.filter((r) => r.src), w, its, gone) : '';
       if (brk) return `<div class="lp-week brk"><b>Week ${w}</b><span>${wkLabel(m, w)} · ${esc(brk)} — no plan lessons</span></div>` + (added ? `<details class="lp-week" open><summary><b>Week ${w}</b><span>Added modules</span></summary>${added}</details>` : '');
       const open = its.filter((x) => x.st !== 'done').length;
       return `<details class="lp-week"${w === curWeek || (w < curWeek && open) ? ' open' : ''}><summary><b>Week ${w}</b><span>${wkLabel(m, w)}</span>${open ? badge(`${open} to do`, w < curWeek ? 'red' : 'neutral') : badge('All done', 'green')}</summary>
-        ${rows.map((r) => { const mine = (x: PItem) => x.std === r.std && x.src === (r.src || ''); return lessonCard(u, r.std, r.module, w, its.filter(mine), gone.filter(mine), r.lesson ? `${esc(r.lesson)} · ${fmtD(r.from)}–${fmtD(r.to)}` : ''); }).join('')}</details>`;
+        ${cardsFor(u, rows, w, its, gone)}</details>`;
     }).join('') +
     `<button class="btn ghost block lp-dl" onclick="dlMyLessons()">${ic('download', 18)}Download my progress (Excel) — every month</button>`;
+}
+// One card per lesson and standard for week w (an added lesson's Theory and Practical rows share it).
+function cardsFor(u: User, rows: PlanRow[], w: number, its: PItem[], gone: PItem[]): string {
+  const seen = new Set<string>();
+  return rows.filter((r) => { const k = r.std + '|' + (r.src || r.module); if (seen.has(k)) return false; seen.add(k); return true; }).map((r) => {
+    const mine = (x: PItem) => x.std === r.std && x.src === (r.src || ''); const a = its.filter(mine), g = gone.filter(mine); const all = [...a, ...g];
+    const when = r.lesson && all.length ? `${esc(r.lesson)} · ${fmtD(all.map((x) => x.from).sort()[0])}–${fmtD(all.map((x) => x.to).sort().pop()!)}` : '';
+    return lessonCard(u, r.std, r.module, w, a, g, when); }).join('');
 }
 function lessonBlock(u: User, title: string, its: PItem[], showWhen: boolean): string {
   const keys = Array.from(new Set(its.map((x) => `${x.m}|${x.std}|${x.week}|${x.src}`)));
@@ -1186,7 +1196,7 @@ function lessonCard(u: User, std: string, module: string, w: number, its: PItem[
 }
 function openCF(k: string): void { CF = k; render(); if (k) setTimeout(() => document.getElementById('cfWhy')?.focus(), 30); }
 function tickPart(m: string, std: string, w: number, part: string, src = ''): void {
-  const u = SESSION.get()!; const id = pmId(u.name, m, std, w, part, src); const x = STORE.get('planMarks').find((r) => r.id === id);
+  const u = SESSION.get()!; const x = markOf(u.name, m, std, w, part, src); const id = x?.id || pmId(u.name, m, std, w, part, src);
   if (x && x.carry === 'Pending') return;
   if (x?.state === 'done') { if (x.carry) STORE.update('planMarks', id, { state: 'carry', doneAt: undefined }); else STORE.remove('planMarks', id); } // tap again = undo
   else if (x) STORE.update('planMarks', id, { state: 'done', doneAt: new Date().toISOString() });
@@ -1198,7 +1208,7 @@ function askCarry(m: string, std: string, w: number, src = ''): void {
   if (!parts.length) { setErr('cfErr', 'Tick what you want to carry forward.'); return; }
   if (why.length < 10) { setErr('cfErr', 'Give the reason — a sentence is enough.'); $('cfWhy').focus(); return; }
   const to = nextMonth(m >= todayStr().slice(0, 7) ? m : todayStr().slice(0, 7)); const at = new Date().toISOString();
-  parts.forEach((part) => { const id = pmId(u.name, m, std, w, part, src);
+  parts.forEach((part) => { const id = markOf(u.name, m, std, w, part, src)?.id || pmId(u.name, m, std, w, part, src);
     const rec = { state: 'carry' as const, reason: why, carry: 'Pending' as const, to, at, decidedBy: undefined, decidedAt: undefined };
     if (STORE.get('planMarks').some((x) => x.id === id)) STORE.update('planMarks', id, rec); else STORE.add('planMarks', { id, teacher: u.name, month: m, std, week: w, part, ...(src ? { src } : {}), ...rec }); });
   notify([modKey(u.name)], `Carry-forward request · ${u.name}`, `Std ${std}, ${monthName(m)} week ${w}: ${why}`);
@@ -1894,7 +1904,9 @@ function cOverview(u: User): string {
     .sort((a, b) => (a.fb.rag === 'red' ? 0 : 1) - (b.fb.rag === 'red' ? 0 : 1));
   const leaves = STORE.get('leaves'); const onLeave = leaves.filter((l) => l.status === 'Approved' && leaveCovers(l, today)); const pending = leaves.filter((l) => l.status === 'Pending');
   const seg = (k: RagOrNone, label: string) => c[k] ? `<span class="seg-${k}" style="width:${(c[k] / n) * 100}%" title="${label}: ${c[k]}"></span>` : '';
+  const modWait = isTop(u) ? STORE.get('planModules').filter((M) => M.pending).length : 0;
   return pageHead('Network overview', `All schools · ${fmtLong(today)}`) +
+    (modWait ? `<button class="notice brand as-btn" onclick="openPage('modules')">${ic('clipboard', 18)}<span><b>${plural(modWait, 'module change')} waiting for your approval</b> — tap to review.</span></button>` : '') +
     `<section class="card hero present-hero">${ring(presentToday(ts.map((t) => t.name)), ts.length, `${presentToday(ts.map((t) => t.name))} of ${ts.length} teachers present`, 120, true)}
       <div><b>Teachers present</b><span>${onLeave.length} on approved leave<br>${Math.max(0, ts.length - presentToday(ts.map((t) => t.name)) - onLeave.length)} not checked in yet</span>
       <button class="link-btn" onclick="openSchools()">By school →</button></div></section>
@@ -2710,62 +2722,91 @@ function timingNow(name: string): string {
     (late.length ? `<h2 class="section-title">Worked late · ${monthName(todayStr().slice(0, 7))}</h2><div class="card list">${late.map((a) => `<div class="row-item">${dateChip(a.date)}<span class="row-main"><b>${a.outOver} min after ${expectedOut(name, a.date, a.outSchool) || 'time'} · out ${fmtT(a.outTime)}</b><small>${esc(a.overReason || '')}</small></span></div>`).join('')}</div>` : '');
 }
 
-/* ================= Modules & lessons: coordinators (for their teachers) and Manish/Parth (for anyone) add to the plan ================= */
+/* ================= Modules & lessons: coordinators (for their teachers) and Manish/Parth (for anyone) add to the plan =================
+   Each lesson has its own standards, and its own weeks for Theory and for Practical (Theory first, then Practical).
+   A coordinator's edit waits for Parth/Manish to approve; theirs apply at once. */
 const canModules = (u: User) => u.role === 'mod' || isTop(u);
 // Coordinators edit or delete the modules of their team (theirs, or ones given to their teachers); Parth and Manish any.
 const canEditModule = (u: User, M: PlanModule) => isTop(u) || (u.role === 'mod' && (M.by === u.name || M.scopeMod === u.name));
+type MLesson = { name: string; stds: string[]; tWeeks: number; aWeeks: number };
+// Older lessons had one standard (the module's), Theory/Practical ticks and one week count shared by both.
+function lessonNorm(L: PlanLesson, std: string): MLesson & { together: boolean } {
+  const old = L.tWeeks == null && L.aWeeks == null;
+  return { name: L.name, stds: L.stds && L.stds.length ? L.stds.slice() : [std], tWeeks: old ? (L.theory ? L.weeks || 1 : 0) : L.tWeeks || 0, aWeeks: old ? (L.activity ? L.weeks || 1 : 0) : L.aWeeks || 0, together: old };
+}
+// Dates of each lesson's Theory and Practical: lessons one after another from `start`, Theory before Practical.
+function lessonSpans(start: string, lessons: PlanLesson[], std: string): { t?: [string, string]; a?: [string, string] }[] {
+  let d = start;
+  return lessons.map((L) => { const n = lessonNorm(L, std); const span = (from: string, w: number): [string, string] => [from, addDays(from, w * 7 - 1)];
+    let t: [string, string] | undefined, a: [string, string] | undefined;
+    if (n.together) { const w = Math.max(n.tWeeks, n.aWeeks, 1); if (n.tWeeks) t = span(d, w); if (n.aWeeks) a = span(d, w); d = addDays(d, w * 7); }
+    else { if (n.tWeeks) { t = span(d, n.tWeeks); d = addDays(t[1], 1); } if (n.aWeeks) { a = span(d, n.aWeeks); d = addDays(a[1], 1); } }
+    return { t, a }; });
+}
+const modStds = (M: { std: string; lessons: PlanLesson[] }) => Array.from(new Set(M.lessons.flatMap((L) => lessonNorm(L, M.std).stds))).sort((a, b) => STDS.indexOf(a) - STDS.indexOf(b));
+function modEnd(M: { start: string; std: string; lessons: PlanLesson[] }): string { const sp = lessonSpans(M.start, M.lessons, M.std); return sp.reduce((e, s) => [e, s.t?.[1] || '', s.a?.[1] || ''].sort().pop() || e, M.start); }
+const spanText = (s: { t?: [string, string]; a?: [string, string] }) => [s.t ? `Theory ${fmtD(s.t[0])}–${fmtD(s.t[1])}` : '', s.a ? `Practical ${fmtD(s.a[0])}–${fmtD(s.a[1])}` : ''].filter(Boolean).join(' · ');
+const lessonLine = (L: PlanLesson, i: number, std: string) => { const n = lessonNorm(L, std); return `${i + 1}. ${esc(n.name)} — Std ${n.stds.join(', ')} · ${[n.tWeeks ? `Theory ${plural(n.tWeeks, 'week')}` : '', n.aWeeks ? `Practical ${plural(n.aWeeks, 'week')}` : ''].filter(Boolean).join(', ')}`; };
+
+let MODV = false;
+const newLesson = (stds: string[] = ['I']): MLesson => ({ name: '', stds: stds.slice(), tWeeks: 1, aWeeks: 1 });
+let MF: { name: string; start: string; lessons: MLesson[]; edit?: string; teachers?: string[] } = { name: '', start: '', lessons: [newLesson()] };
+const mfReset = () => { MF = { name: '', start: nextMonday(), lessons: [newLesson(MF.lessons[0]?.stds)] }; };
+function closeModules(): void { MODV = false; PAGE = ''; mfReset(); render(); entered(); }
+const nextMonday = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 1) d = addDays(d, 1); return d; };
 function editModule(id: string): void {
   const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !canEditModule(SESSION.get()!, M)) return;
-  MF = { name: M.name, std: M.std, start: M.start, lessons: M.lessons.map((L) => ({ ...L })), edit: id, teachers: M.teachers.slice() }; render(); window.scrollTo(0, 0);
+  const src = M.pending || M; // continue from an edit still waiting for approval
+  MF = { name: src.name, start: src.start, lessons: src.lessons.map((L) => { const n = lessonNorm(L, M.std); return { name: n.name, stds: n.stds, tWeeks: n.tWeeks, aWeeks: n.aWeeks }; }), edit: id, teachers: src.teachers.slice() };
+  render(); window.scrollTo(0, 0);
 }
-function cancelEditModule(): void { MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; render(); }
-let MODV = false;
-const newLesson = (): PlanLesson => ({ name: '', theory: true, activity: true, weeks: 1 });
-let MF: { name: string; std: string; start: string; lessons: PlanLesson[]; edit?: string; teachers?: string[] } = { name: '', std: 'I', start: '', lessons: [newLesson()] };
-function closeModules(): void { MODV = false; PAGE = ''; MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; render(); entered(); }
-const nextMonday = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 1) d = addDays(d, 1); return d; };
+function cancelEditModule(): void { mfReset(); render(); }
 // The draft lives in MF; inputs write into it, and anything that changes dates or the number of rows redraws.
-function mfSet(k: 'name' | 'std' | 'start', v: string): void { MF[k] = v; if (k !== 'name') render(); }
-function mfLesson(i: number, k: keyof PlanLesson, v: string | boolean): void {
+function mfSet(k: 'name' | 'start', v: string): void { MF[k] = v; if (k !== 'name') render(); }
+function mfLesson(i: number, k: 'name' | 'tWeeks' | 'aWeeks', v: string): void {
   const L = MF.lessons[i]; if (!L) return;
-  if (k === 'weeks') L.weeks = Math.max(1, Math.min(12, Math.round(Number(v)) || 1)); else if (k === 'name') L.name = String(v); else L[k] = !!v;
-  if (k !== 'name') render();
+  if (k === 'name') { L.name = v; return; }
+  L[k] = Math.max(0, Math.min(12, Math.round(Number(v)) || 0)); render();
 }
-function mfCount(n: string): void { const c = Math.max(1, Math.min(20, Math.round(Number(n)) || 1)); while (MF.lessons.length < c) MF.lessons.push(newLesson()); MF.lessons.length = c; render(); }
-// Each lesson's dates: one after another from the start.
-function mfDates(start: string, lessons: PlanLesson[]): [string, string][] {
-  let d = start; return lessons.map((L) => { const e = addDays(d, Math.max(1, L.weeks) * 7 - 1); const r: [string, string] = [d, e]; d = addDays(e, 1); return r; });
-}
+function mfStd(i: number, s: string, on: boolean): void { const L = MF.lessons[i]; if (!L) return; L.stds = on ? Array.from(new Set([...L.stds, s])) : L.stds.filter((x) => x !== s); render(); }
+function mfCount(n: string): void { const c = Math.max(1, Math.min(20, Math.round(Number(n)) || 1)); while (MF.lessons.length < c) MF.lessons.push(newLesson(MF.lessons[MF.lessons.length - 1]?.stds)); MF.lessons.length = c; render(); }
 function modulesView(u: User): string {
   const ts = (u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).slice().sort((a, b) => a.name.localeCompare(b.name));
-  const ds = MF.start ? mfDates(MF.start, MF.lessons) : []; const weeks = MF.lessons.reduce((a, L) => a + L.weeks, 0);
+  const draft = { start: MF.start, std: MF.lessons[0]?.stds[0] || 'I', lessons: MF.lessons as PlanLesson[] };
+  const sp = MF.start ? lessonSpans(MF.start, draft.lessons, draft.std) : [];
   const mine = STORE.get('planModules').filter((M) => u.role !== 'mod' || M.scopeMod === u.name || !M.scopeMod).sort((a, b) => b.start.localeCompare(a.start));
+  const waiting = isTop(u) ? STORE.get('planModules').filter((M) => M.pending) : [];
+  const summary = (M: { name: string; start: string; std: string; lessons: PlanLesson[]; teachers: string[] }) =>
+    `<small>${plural(M.lessons.length, 'lesson')} · Std ${modStds(M).join(', ')} · ${fmtD(M.start)} – ${fmtD(modEnd(M))}${M.teachers.length ? ' · ' + esc(M.teachers.join(', ')) : ''}</small><small>${M.lessons.map((L, i) => lessonLine(L, i, M.std)).join('<br>')}</small>`;
   return backLink('Back', 'closeModules()') +
-    (MF.edit ? `<div class="notice brand">${ic('clipboard', 18)}<span>Editing <b>${esc(MF.name)}</b> — change anything below and save. Ticks teachers already made stay with the same lesson numbers.</span></div>` : '') +
     pageHead('Modules & lessons', 'Add a module to the lesson plan. Teachers tick each lesson’s Theory and Practical as they finish them, like the rest of the plan.') +
-    `<section class="card">
+    (waiting.length ? `<h2 class="section-title">Changes waiting for your approval · ${waiting.length}</h2>${waiting.map((M) => `<section class="card mf-approve">
+      <b>${esc(M.name)}</b><p class="hint" style="margin-top:2px">Edited by ${esc(M.pendingBy || '')} · ${fmtD((M.pendingAt || '').slice(0, 10))}</p>
+      <div class="mf-diff"><div><span class="lpv-tag">Now</span><b>${esc(M.name)}</b>${summary(M)}</div><div><span class="lpv-tag act">Proposed</span><b>${esc(M.pending!.name)}</b>${summary({ ...M.pending!, std: M.pending!.std || M.std })}</div></div>
+      <div class="btn-row"><button class="btn sm" onclick="decideModule('${M.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideModule('${M.id}',false)">${ic('x', 16)}Not approved</button></div></section>`).join('')}` : '') +
+    (MF.edit ? `<div class="notice brand">${ic('clipboard', 18)}<span>Editing <b>${esc(MF.name)}</b>${isTop(u) ? '' : ' — your changes go to Manish for approval; the module stays as it is until then'}.</span></div>` : '') +
+    `<section class="card" id="mfCard"><h3 class="card-title">${MF.edit ? 'Edit module' : 'Add a module'}</h3>
       <label class="field-l" for="mfName">Module name</label><input id="mfName" value="${esc(MF.name)}" placeholder="e.g. Solar car" oninput="mfSet('name',this.value)">
-      <div class="grid2"><div><label class="field-l" for="mfStd">Standard</label><select id="mfStd" onchange="mfSet('std',this.value)">${STDS.map((s) => `<option value="${s}"${s === MF.std ? ' selected' : ''}>Std ${s}</option>`).join('')}</select></div>
-        <div><label class="field-l" for="mfStart">Starts on</label><input type="date" id="mfStart" value="${MF.start}" onchange="mfSet('start',this.value)"></div></div>
+      <label class="field-l" for="mfStart">Starts on</label><input type="date" id="mfStart" value="${MF.start}" onchange="mfSet('start',this.value)">
       <span class="field-l">Teachers <span class="muted">(optional)</span></span>
       <div class="picks">${ts.map((t) => pick('mfT', t.name, t.name, (MF.teachers || []).includes(t.name))).join('')}</div>
-      <p class="hint">Leave empty to give it to ${u.role === 'mod' ? 'all your teachers' : 'every teacher'} who teach Std ${MF.std}.</p>
+      <p class="hint">Leave empty to give each lesson to ${u.role === 'mod' ? 'all your teachers' : 'every teacher'} who teach its standards.</p>
       <label class="field-l" for="mfCount">Number of lessons</label><input type="number" id="mfCount" min="1" max="20" inputmode="numeric" value="${MF.lessons.length}" onchange="mfCount(this.value)">
       <div class="mf-lessons">${MF.lessons.map((L, i) => `<div class="mf-lesson">
-        <div class="mf-top"><b>Lesson ${i + 1}</b><small>${ds[i] ? `${fmtD(ds[i][0])} – ${fmtD(ds[i][1])}` : ''}</small></div>
+        <div class="mf-top"><b>Lesson ${i + 1}</b><small>${sp[i] ? spanText(sp[i]) : ''}</small></div>
         <label class="field-l" for="mfL${i}">Lesson name</label><input id="mfL${i}" value="${esc(L.name)}" placeholder="e.g. How solar panels work" oninput="mfLesson(${i},'name',this.value)">
-        <div class="mf-row"><label class="check"><input type="checkbox"${L.theory ? ' checked' : ''} onchange="mfLesson(${i},'theory',this.checked)"><span>Theory</span></label>
-          <label class="check"><input type="checkbox"${L.activity ? ' checked' : ''} onchange="mfLesson(${i},'activity',this.checked)"><span>Practical (Activity)</span></label>
-          <label class="mf-weeks">Weeks <input type="number" min="1" max="12" inputmode="numeric" value="${L.weeks}" aria-label="Lesson ${i + 1} weeks" onchange="mfLesson(${i},'weeks',this.value)"></label></div></div>`).join('')}</div>
-      ${ds.length ? `<p class="tm-count">${plural(MF.lessons.length, 'lesson')} · ${plural(weeks, 'week')} · <b>${fmtD(ds[0][0])} – ${fmtD(ds[ds.length - 1][1])}</b></p>` : ''}
+        <span class="field-l">Standards</span>
+        <div class="tm-days">${STDS.map((s) => `<button class="chip sm${L.stds.includes(s) ? ' on' : ''}" aria-pressed="${L.stds.includes(s)}" onclick="mfStd(${i},'${s}',${!L.stds.includes(s)})">${s}</button>`).join('')}</div>
+        <div class="grid2"><div><label class="field-l" for="mfT${i}">Theory weeks</label><input type="number" id="mfT${i}" min="0" max="12" inputmode="numeric" value="${L.tWeeks}" onchange="mfLesson(${i},'tWeeks',this.value)"></div>
+          <div><label class="field-l" for="mfA${i}">Practical weeks</label><input type="number" id="mfA${i}" min="0" max="12" inputmode="numeric" value="${L.aWeeks}" onchange="mfLesson(${i},'aWeeks',this.value)"></div></div>
+        <p class="hint">0 = none. Theory runs first, then Practical.</p></div>`).join('')}</div>
+      ${sp.length ? `<p class="tm-count">${plural(MF.lessons.length, 'lesson')} · Std ${modStds(draft).join(', ') || '—'} · <b>${fmtD(MF.start)} – ${fmtD(modEnd(draft))}</b></p>` : ''}
       <p class="err" id="mfErr" role="alert"></p>
-      <button class="btn block cta" onclick="saveModule()">${ic(MF.edit ? 'check' : 'plus', 18)}${MF.edit ? 'Save changes' : 'Add module to the plan'}</button>${MF.edit ? `<button class="btn ghost block" onclick="cancelEditModule()">Cancel editing</button>` : ''}</section>
-    <h2 class="section-title">Modules added</h2>
-    <div class="card list">${mine.length ? mine.map((M) => { const d2 = mfDates(M.start, M.lessons);
-      return `<div class="row-item wrap-end"><span class="row-ic">${ic('book', 18)}</span><span class="row-main"><b>Std ${esc(M.std)} · ${esc(M.name)}</b>
-        <small>${plural(M.lessons.length, 'lesson')} · ${fmtD(M.start)} – ${fmtD(d2[d2.length - 1][1])} · ${M.teachers.length ? esc(M.teachers.join(', ')) : M.scopeMod ? `${esc(M.scopeMod)}'s Std ${esc(M.std)} teachers` : `all Std ${esc(M.std)} teachers`} · by ${esc(M.by)}</small>
-        <small>${M.lessons.map((L, i) => `${i + 1}. ${esc(L.name)} (${[L.theory ? 'Theory' : '', L.activity ? 'Practical' : ''].filter(Boolean).join(' + ')}, ${plural(L.weeks, 'week')})`).join(' · ')}</small></span>
-        <span class="row-end">${canEditModule(u, M) ? `<button class="btn ghost sm" onclick="editModule('${M.id}')">${ic('clipboard', 16)}Edit</button>${twoTap('pmod' + M.id, `delModule('${M.id}')`, 'Delete module')}` : ''}</span></div>`; }).join('')
+      <button class="btn block cta" onclick="saveModule()">${ic(MF.edit ? 'check' : 'plus', 18)}${MF.edit ? (isTop(u) ? 'Save changes' : 'Send changes to Manish') : 'Add module to the plan'}</button>${MF.edit ? `<button class="btn ghost block" onclick="cancelEditModule()">Cancel editing</button>` : ''}</section>
+    <h2 class="section-title">Existing modules · edit or delete</h2>
+    <div class="card list">${mine.length ? mine.map((M) => `<div class="row-item wrap-end"><span class="row-ic">${ic('book', 18)}</span><span class="row-main"><b>${esc(M.name)}</b>
+        ${summary(M)}<small>by ${esc(M.by)}${M.scopeMod ? ` · ${esc(M.scopeMod)}'s teachers` : ''}</small>${M.pending ? `<small>${badge(`Edit by ${M.pendingBy} awaiting approval`, 'amber')}</small>` : ''}</span>
+        <span class="row-end">${canEditModule(u, M) ? `<button class="btn ghost sm" onclick="editModule('${M.id}')">${ic('clipboard', 16)}Edit</button>${twoTap('pmod' + M.id, `delModule('${M.id}')`, 'Delete module')}` : ''}</span></div>`).join('')
       : empty('book', 'No modules added yet', 'Modules you add appear here and in your teachers’ lesson plans.')}</div>`;
 }
 function saveModule(): void {
@@ -2774,16 +2815,28 @@ function saveModule(): void {
   const allowed = new Set((u.role === 'mod' ? teachersOfMod(u.name) : STORE.get('teachers')).map((t) => t.name));
   const teachers = picked('mfT').filter((n) => allowed.has(n));
   const bad = !MF.name ? 'Give the module a name.' : !MF.start ? 'Pick the start date.'
-    : MF.lessons.map((L, i) => !L.name ? `Lesson ${i + 1}: add its name.` : !L.theory && !L.activity ? `Lesson ${i + 1}: tick Theory, Practical or both.` : '').find(Boolean) || '';
+    : MF.lessons.map((L, i) => !L.name ? `Lesson ${i + 1}: add its name.` : !L.stds.length ? `Lesson ${i + 1}: pick at least one standard.` : !L.tWeeks && !L.aWeeks ? `Lesson ${i + 1}: give Theory or Practical at least one week.` : '').find(Boolean) || '';
   setErr('mfErr', bad); if (bad) return;
-  if (MF.edit) { const old = STORE.get('planModules').find((x) => x.id === MF.edit); if (!old || !canEditModule(u, old)) return;
-    STORE.update('planModules', MF.edit, { name: MF.name, std: MF.std, start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ ...L })) });
-    MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; flash('ok', `${old.name} updated.`); render(); return; }
-  const M = STORE.add('planModules', { name: MF.name, std: MF.std, start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ ...L })), by: u.name, scopeMod: u.role === 'mod' ? u.name : undefined, at: new Date().toISOString() }) as PlanModule;
-  const who = teachers.length ? teachers : Array.from(allowed).filter((n) => stdsOf(n).includes(M.std));
-  notify(who.map((n) => 'teacher:' + n), `New module · Std ${M.std}: ${M.name}`, `${plural(M.lessons.length, 'lesson')} from ${fmtD(M.start)} — in your lesson plan`);
-  MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] };
-  flash('ok', `${M.name} added — ${plural(who.length, 'teacher')} will see it in their lesson plan.`); render();
+  const data = { name: MF.name, std: MF.lessons[0].stds[0], start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ name: L.name, stds: L.stds.slice(), tWeeks: L.tWeeks, aWeeks: L.aWeeks })) };
+  if (MF.edit) {
+    const old = STORE.get('planModules').find((x) => x.id === MF.edit); if (!old || !canEditModule(u, old)) return;
+    if (isTop(u)) { STORE.update('planModules', MF.edit, { ...data, pending: null, pendingBy: null, pendingAt: null }); flash('ok', `${old.name} updated.`); }
+    else {
+      STORE.update('planModules', MF.edit, { pending: data, pendingBy: u.name, pendingAt: new Date().toISOString() });
+      notify(topKeys(), `Module edit to approve · ${old.name}`, `By ${u.name}`); flash('ok', 'Sent to Manish for approval — the module stays as it is until then.');
+    }
+    mfReset(); render(); return;
+  }
+  const M = STORE.add('planModules', { ...data, by: u.name, scopeMod: u.role === 'mod' ? u.name : undefined, at: new Date().toISOString() }) as PlanModule;
+  const stds = modStds(M); const who = teachers.length ? teachers : Array.from(allowed).filter((n) => stdsOf(n).some((s) => stds.includes(s)));
+  notify(who.map((n) => 'teacher:' + n), `New module: ${M.name}`, `${plural(M.lessons.length, 'lesson')} from ${fmtD(M.start)} — in your lesson plan`);
+  mfReset(); flash('ok', `${M.name} added — ${plural(who.length, 'teacher')} will see it in their lesson plan.`); render();
+}
+function decideModule(id: string, ok: boolean): void {
+  const u = SESSION.get()!; if (!isTop(u)) return; const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !M.pending) return;
+  STORE.update('planModules', id, { ...(ok ? M.pending : {}), pending: null, pendingBy: null, pendingAt: null });
+  if (M.pendingBy) notify(['mod:' + M.pendingBy], ok ? `Module change approved · ${M.name}` : `Module change not approved · ${M.name}`, `By ${u.name}`);
+  flash('ok', ok ? 'Approved — teachers see the new version.' : 'Not approved — the module stays as it was.'); render();
 }
 function delModule(id: string): void {
   const u = SESSION.get()!; const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !canEditModule(u, M)) return;

@@ -876,3 +876,8 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .lpv-week.brk{color:var(--muted)}
 .lpv-tag{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
 .lpv-tag.act{background:var(--brand);color:var(--ink)}
+.mf-diff{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0 12px}
+@media(min-width:620px){.mf-diff{grid-template-columns:1fr 1fr}}
+.mf-diff>div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:14px;background:var(--sunken);font-size:13px}
+.mf-diff small{line-height:1.5}
+.mf-top b{white-space:nowrap}.mf-diff .lpv-tag{align-self:flex-start}
