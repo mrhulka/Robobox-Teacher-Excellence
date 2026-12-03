@@ -49,7 +49,7 @@ interface Member { id?: string; role: 'teacher' | 'mod'; name: string; schools: 
 // A coordinator's reason for visiting fewer schools than their monthly target (1 visit per school per month).
 interface VisitReason { id?: string; mod: string; month: string; done: number; target: number; reason: string; at: string; }
 // A coordinator arriving at a school: geofenced, it records the date and time she reached it. Reviews open only after it.
-interface ModCheckin { id?: string; mod: string; school: string; date: string; at: string; dist: number; }
+interface ModCheckin { id?: string; mod: string; school: string; date: string; at: string; dist: number; outAt?: string; outDist?: number; } // outAt = when she checked out (left)
 // A teacher's weekly in/out times (key = weekday 1–6, Mon–Sat), sent from a month on; approved by their coordinator.
 interface TimeSlot { school: string; in: string; out: string; }
 interface Timing { id?: string; teacher: string; month: string; days: Record<string, TimeSlot | TimeSlot[]>; status: 'Pending' | 'Approved' | 'Rejected'; at: string; decidedBy?: string; decidedAt?: string; }

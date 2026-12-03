@@ -2286,12 +2286,13 @@ function mVisit(u) {
     const todays = STORE.get('plans').filter((p) => p.mod === u.name && p.status === 'Planned' && p.date === todayStr());
     const evToday = eventsFor(u).filter((e) => eventOn(e, todayStr()));
     const pre = ci ? ci.school : (todays[0] || { school: '' }).school;
-    return pageHead('School visit', `Check in when you reach the school (within ${CONFIG.geofenceMeters} m). The review form opens after you've checked in.`) +
+    return pageHead('School visit', `Check in when you reach the school and check out when you leave (within ${CONFIG.geofenceMeters} m). The review form opens after you've checked in.`) +
         (evToday.length ? `<div class="notice info">${ic('flag', 18)}<span>Today at your schools: ${evToday.map((e) => `<b>${esc(e.title || e.type)}</b> at ${esc(schoolName(e.school))}`).join(', ')}</span></div>` : '') +
         (todays.length ? `<div class="notice brand">${ic('calendar', 18)}<span>Planned today: <b>${todays.map((p) => esc(schoolName(p.school))).join(', ')}</b></span></div>` : '') +
         (ci ? `<section class="card checkin hero"><div class="checked"><span class="tick" aria-hidden="true"><span class="burst"></span>${ic('check', 26)}</span><div>
-        <b>Checked in at ${esc(schoolName(ci.school))}</b><small>${fmtLong(ci.date)} · reached at ${fmtT(ci.at)} · ${ci.dist} m from the school</small></div></div>
-        <button class="btn block cta" onclick="startReview('${ci.id}')">${ic('clipboard', 18)}Review a teacher here</button></section>` : '') +
+        <b>${ci.outAt ? 'Visit done at' : 'Checked in at'} ${esc(schoolName(ci.school))}</b><small>${fmtLong(ci.date)} · reached at ${fmtT(ci.at)}${ci.outAt ? ` · left at ${fmtT(ci.outAt)} · ${stayText(ci)} at the school` : ` · ${ci.dist} m from the school`}</small></div></div>
+        ${ci.outAt ? '' : `<button class="btn block cta" onclick="startReview('${ci.id}')">${ic('clipboard', 18)}Review a teacher here</button>
+        <button class="btn block dark" onclick="checkOutSchool('${ci.id}')">${ic('logout', 18)}Check out of ${esc(schoolLabel(schoolName(ci.school)))}</button>`}</section>` : '') +
         `<section class="card"><h3 class="card-title">${ci ? 'Moved to another school?' : 'Check in at a school'}</h3>
       <label class="field-l" for="vSchool">School</label>
       <select id="vSchool" onchange="drawFence();locateMe(false)">${schools.map((s) => `<option value="${s.id}"${s.id === pre ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
@@ -2307,13 +2308,46 @@ function mVisit(u) {
     <h2 class="section-title">Recent reviews</h2>
     <div class="card list">${STORE.get('feedback').filter((f) => f.mod === u.name).slice(-8).reverse().map(visitRow).join('') || empty('clipboard', 'No reviews yet', 'Reviews you submit appear here.')}</div>`;
 }
-const checkinRow = (c) => `<div class="row-item">${dateChip(c.date)}<span class="row-main"><b>${esc(schoolName(c.school))}</b><small>Reached at ${fmtT(c.at)} · ${c.dist} m from the school${STORE.get('feedback').some((f) => f.mod === c.mod && f.school === c.school && f.date === c.date) ? ` · ${plural(STORE.get('feedback').filter((f) => f.mod === c.mod && f.school === c.school && f.date === c.date).length, 'review')}` : ''}</small></span></div>`;
+const checkinRow = (c) => `<div class="row-item">${dateChip(c.date)}<span class="row-main"><b>${esc(schoolName(c.school))}</b><small>Reached at ${fmtT(c.at)}${c.outAt ? ` · left at ${fmtT(c.outAt)} (${stayText(c)})` : c.date === todayStr() ? ' · not checked out yet' : ' · no check-out'}${STORE.get('feedback').some((f) => f.mod === c.mod && f.school === c.school && f.date === c.date) ? ` · ${plural(STORE.get('feedback').filter((f) => f.mod === c.mod && f.school === c.school && f.date === c.date).length, 'review')}` : ''}</small></span></div>`;
 function visitRow(f) {
     return `<button class="row-item tap" onclick="openTeacherTab('${esc(f.teacher)}')"><span class="avatar">${initials(f.teacher)}</span>
     <span class="row-main"><b>${esc(f.teacher)}</b><small>${esc(schoolName(f.school))} · ${fmtD(f.date)}${f.nextVisit ? ' · next ' + fmtD(f.nextVisit) : ''}</small></span>
     <span class="row-end"><span class="score">${f.score != null ? f.score.toFixed(1) : '—'}</span>${ragPill(f.rag)}</span></button>`;
 }
 function openTeacherTab(name) { const u = SESSION.get(); TAB[u.role] = 'teachers'; openTeacher(name); }
+const stayMins = (c) => c.outAt ? Math.max(0, Math.round((new Date(c.outAt).getTime() - new Date(c.at).getTime()) / 60000)) : null;
+const stayText = (c) => { const m = stayMins(c); return m == null ? '' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+// Leaving the school: geofenced like the check-in, it records when she left.
+async function checkOutSchool(id) {
+    const c = STORE.get('modCheckins').find((x) => x.id === id);
+    const school = c && STORE.school(c.school);
+    if (!c || !school || c.outAt)
+        return;
+    flash('warn', `Checking you're at ${school.name}…`);
+    try {
+        const g = await atSchool(school);
+        if (!g) {
+            flash('warn', 'Cancelled.');
+            return;
+        }
+        if (!g.ok) {
+            flash('err', `You are ${Math.round(g.dist)} m from ${school.name} — check out within ${fenceM(school)} m of the school.`);
+            return;
+        }
+        STORE.update('modCheckins', id, { outAt: new Date().toISOString(), outDist: Math.round(g.dist) });
+        VISIT = null;
+        flash('ok', `Checked out of ${school.name} · ${stayText(STORE.get('modCheckins').find((x) => x.id === id))} at the school.`);
+        render();
+        window.scrollTo(0, 0);
+    }
+    catch (e) {
+        flash('err', e.message);
+    }
+}
+function finishVisit() { const u = SESSION.get(); const c = VISIT && STORE.get('modCheckins').find((x) => x.mod === u.name && x.at === VISIT.inAt); if (c)
+    void checkOutSchool(c.id);
+else
+    cancelVisit(); }
 async function checkInSchool() {
     const u = SESSION.get();
     const school = STORE.school($('vSchool').value);
@@ -2354,7 +2388,8 @@ function mForm() {
         const done = (n) => STORE.get('feedback').filter((f) => f.mod === u.name && f.teacher === n && f.school === v.school && f.date === todayStr());
         return backLink('Visit', 'cancelVisit()') + pageHead(esc(school.name), `Checked in at ${fmtT(v.inAt)} — pick the teacher you observed. Write one review per class you watch; pick the same teacher again for the next one.`) +
             `<div class="card list">${teachersAtSchool(school.id).map((t) => `<button class="row-item tap" onclick="pickVisitTeacher('${esc(t.name)}')"><span class="avatar">${initials(t.name)}</span><span class="row-main"><b>${esc(t.name)}</b>${done(t.name).length ? `<small>${plural(done(t.name).length, 'review')} today · ${esc(done(t.name).map((f) => f.grade + ' · ' + f.module).join(' | '))}</small>` : ''}</span><span class="row-end">${done(t.name).length ? badge('Reviewed', 'green') : ''}${leaveOn(t.name) ? badge('On leave', 'amber') : ''}${ic('chevR', 18)}</span></button>`).join('')}</div>
-      <button class="btn ghost block" onclick="cancelVisit()">${ic('check', 18)}Done at this school</button>`;
+      <button class="btn block dark" onclick="finishVisit()">${ic('logout', 18)}Finish visit — check out</button>
+      <button class="btn ghost block" onclick="cancelVisit()">Back to Visit</button>`;
     }
     const rq = (id, label) => `<div class="q"><div class="qt">${esc(label)}</div>
     <div class="rate" role="group" aria-label="${esc(label)}">${CONFIG.ratingScale.map((r) => `<button title="${r.label}" aria-label="${r.v} — ${r.label}" onclick="setRate(this,'${id}',${r.v})">${r.v}</button>`).join('')}<button class="na" onclick="setRate(this,'${id}','na')">N/A</button></div></div>`;
@@ -2933,9 +2968,12 @@ function reportVisits() {
         rows.push([f.date, f.mod, f.teacher, schoolName(f.school), f.grade, f.module, f.students, f.score != null ? f.score.toFixed(2) : '', f.rag, f.judgement.improvement, f.judgement.action, f.actionPlan || '', f.nextVisit || '',
             f.inAt ? fmtT(f.inAt) : '', (_a = f.inDist) !== null && _a !== void 0 ? _a : '']);
     });
-    const checkins = [['Date', 'Time reached', 'Coordinator', 'School', 'Distance from school (m)', 'Reviews written']];
-    STORE.get('modCheckins').slice().sort((a, b) => a.at.localeCompare(b.at)).forEach((c) => checkins.push([c.date, fmtT(c.at), c.mod, schoolName(c.school), c.dist,
-        STORE.get('feedback').filter((f) => f.mod === c.mod && f.school === c.school && f.date === c.date).length]));
+    const checkins = [['Date', 'Time reached', 'Time left', 'Time at school (min)', 'Coordinator', 'School', 'Distance from school (m)', 'Reviews written']];
+    STORE.get('modCheckins').slice().sort((a, b) => a.at.localeCompare(b.at)).forEach((c) => {
+        var _a;
+        return checkins.push([c.date, fmtT(c.at), c.outAt ? fmtT(c.outAt) : 'No check-out', (_a = stayMins(c)) !== null && _a !== void 0 ? _a : '', c.mod, schoolName(c.school), c.dist,
+            STORE.get('feedback').filter((f) => f.mod === c.mod && f.school === c.school && f.date === c.date).length]);
+    });
     const nv = [['Date', 'Coordinator', 'School', 'Reason', 'Given at']];
     STORE.get('plans').filter((p) => p.status === 'Not visited').sort((a, b) => a.date.localeCompare(b.date)).forEach((p) => nv.push([p.date, p.mod, schoolName(p.school), p.reason || '', (p.reasonAt || '').slice(0, 10)]));
     downloadBook(`robobox-visits-${todayStr()}.xlsx`, [['Reviews', rows], ['School check-ins', checkins], ['Not visited', nv]]);
@@ -3307,7 +3345,7 @@ function coordMonthHtml(mod, month) {
     return rpHead('Monthly summary', ((_a = profileOf('mod', mod)) === null || _a === void 0 ? void 0 : _a.fullName) || mod, `Coordinator · ${plural(v.target, 'school')} · ${plural(ts.length, 'teacher')}`, month) +
         `<h2>School visits</h2>${rpKpis([['Schools visited', `${v.done} of ${v.target}`], ['Check-ins', cis.length], ['Reviews', fbs.length], ['Not visited (with reason)', nv.length]])}
     ${v.missing.length ? `<p>Not visited: ${esc(v.missing.map((s) => schoolLabel(s.name)).join(', '))}${r ? ` — reason: ${esc(r.reason)}` : ''}</p>` : ''}
-    ${rpTable(['Date', 'School', 'Reached at', 'Reviews'], cis.map((c) => [fmtD(c.date), schoolLabel(schoolName(c.school)), fmtT(c.at), fbs.filter((f) => f.school === c.school && f.date === c.date).length]), 'No check-ins this month.')}
+    ${rpTable(['Date', 'School', 'Reached at', 'Left at', 'Reviews'], cis.map((c) => [fmtD(c.date), schoolLabel(schoolName(c.school)), fmtT(c.at), c.outAt ? `${fmtT(c.outAt)} (${stayText(c)})` : 'No check-out', fbs.filter((f) => f.school === c.school && f.date === c.date).length]), 'No check-ins this month.')}
     ${nv.length ? `<h2>Visits that didn't happen</h2>${rpTable(['Date', 'School', 'Reason'], nv.map((p) => [fmtD(p.date), schoolLabel(schoolName(p.school)), p.reason || '']))}` : ''}
     <h2>Teachers</h2>${rpTable(['Teacher', 'Present', 'No sign-in', 'No sign-out', 'Leave', 'Avg delay', 'Classes taken', '% done', 'Modules done', 'In progress', 'Reviews'], ts.map((t) => {
             const a = attMonth(t.name, month);
