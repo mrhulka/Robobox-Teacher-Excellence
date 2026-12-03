@@ -2,13 +2,13 @@
 const STORE = (() => {
     const K = 'robobox_tep_v1', KS = 'robobox_tep_sync';
     const SYNCED = ['schools', 'attendance', 'feedback', 'leaves', 'requests', 'tasks', 'materials', 'plans',
-        'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments', 'timings', 'planMarks'];
+        'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments', 'timings', 'planMarks', 'planModules'];
     function seedDb() {
         const copy = (x) => JSON.parse(JSON.stringify(x));
         return {
             schools: copy(SEED.schools), teachers: SEED.teachers, moderators: SEED.moderators,
             attendance: [], feedback: [], leaves: [], requests: [], tasks: [], materials: [], plans: [],
-            notices: [], holidays: [], events: [], lessons: copy(SEED.lessons), planUpdates: [], profiles: [], passwords: [], members: [], visitReasons: [], modCheckins: [], assignments: [], timings: [], planMarks: [],
+            notices: [], holidays: [], events: [], lessons: copy(SEED.lessons), planUpdates: [], profiles: [], passwords: [], members: [], visitReasons: [], modCheckins: [], assignments: [], timings: [], planMarks: [], planModules: [],
         };
     }
     function load() {

@@ -117,6 +117,19 @@ worked late; the minutes and reason are kept on the record, shown on her teacher
 **Saturday work**: Saturdays are worked only when a coordinator (or Parth/Manish) assigns it from the Teachers tab —
 teachers, school, the Saturday, in/out times and a reason. That Saturday becomes a working day for those teachers.
 
+## Visit scores
+On each teacher's page (her coordinator and leadership) every visit, newest first, shows the overall score and one
+score per heading (Academic & Syllabus, Practical Learning, Overall Experience = the average of its points, N/A left
+out). "Download scores" (teacher page: that teacher · coordinator's Teachers tab: her teachers · leadership: everyone)
+takes a From/To date and gives three sheets: scores by heading, every parameter and sub-point, and averages per teacher.
+
+## Modules & lessons (added in the app)
+Coordinators (for their teachers) and Parth/Manish add a module from the Teachers tab: name, standard, start date,
+optional teachers (else every teacher of that standard in the coordinator's team, or everyone for Manish/Parth), the
+number of lessons and, for each, its name, Theory and/or Practical, and how many weeks it takes. Lessons run one after
+another from the start date. They join the teachers' lesson plan (`planModules` → `customRows()`): ticked, carried
+forward and reported exactly like the Excel plan, and they still show in a holiday week.
+
 ## Component requests
 Projects and components come from `Robobox_Kits.xlsx` (sheet "ROBOBOX KIT") in `CONFIG.kits`. A teacher
 picks a project and quantities and gets a `REQ-yymmdd-NNN` reference. Requests go to **Operations**, who

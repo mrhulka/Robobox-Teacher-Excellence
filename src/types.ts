@@ -55,10 +55,14 @@ interface TimeSlot { school: string; in: string; out: string; }
 interface Timing { id?: string; teacher: string; month: string; days: Record<string, TimeSlot | TimeSlot[]>; status: 'Pending' | 'Approved' | 'Rejected'; at: string; decidedBy?: string; decidedAt?: string; }
 // Lesson plan from the Excel: per month and standard, 4 weeks of Theory + Activity (brk = holiday/exam week).
 interface PlanWeek { t?: string; a?: string; brk?: string; }
-interface PlanRow { m: string; std: string; module: string; weeks: PlanWeek[]; }
+// src/from/to/lesson/teachers/scopeMod are set on rows built from a module added in the app (see PlanModule).
+interface PlanRow { m: string; std: string; module: string; weeks: PlanWeek[]; src?: string; from?: string; to?: string; lesson?: string; teachers?: string[]; scopeMod?: string; }
+// A module added by a coordinator or Manish: lessons run one after another from `start`, each for `weeks` weeks.
+interface PlanLesson { name: string; theory: boolean; activity: boolean; weeks: number; }
+interface PlanModule { id?: string; name: string; std: string; start: string; teachers: string[]; lessons: PlanLesson[]; by: string; scopeMod?: string; at: string; }
 type PlanPart = 'theory' | 'activity';
 // A teacher's tick on one part, or her carry-forward request for it (to = the month it moves to, once approved).
-interface PlanMark { id?: string; teacher: string; month: string; std: string; week: number; part: PlanPart; state: 'done' | 'carry'; reason?: string; carry?: 'Pending' | 'Approved' | 'Rejected'; to?: string; decidedBy?: string; decidedAt?: string; at: string; doneAt?: string; }
+interface PlanMark { id?: string; teacher: string; month: string; std: string; week: number; part: PlanPart; src?: string; state: 'done' | 'carry'; reason?: string; carry?: 'Pending' | 'Approved' | 'Rejected'; to?: string; decidedBy?: string; decidedAt?: string; at: string; doneAt?: string; }
 interface Password { id?: string; key: string; hash: string; }
 interface VisitPlan { id?: string; mod: string; school: string; date: string; note?: string; teacher?: string; status: 'Planned' | 'Done' | 'Not visited'; reason?: string; reasonAt?: string; }
 // Cover: teachers sent to another school for some days. That school unlocks for their check-in on those days.
@@ -71,7 +75,7 @@ interface Collections {
   attendance: Attendance[]; feedback: Feedback[]; leaves: Leave[];
   requests: Requisition[]; tasks: Task[]; materials: Material[]; plans: VisitPlan[];
   notices: Notice[]; holidays: Holiday[]; events: SchoolEvent[];
-  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[];
+  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[]; planModules: PlanModule[];
 }
 
 interface Kit { id: string; name: string; items: [string, number | string][]; } // [component, standard kit qty]

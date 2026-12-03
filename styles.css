@@ -844,3 +844,18 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .tm-days{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
 .tm-days .chip{min-width:58px;justify-content:center}
 .upd-bar{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 18px;border:0;border-radius:999px;background:var(--brand);color:var(--ink);font:650 14px Inter,system-ui,sans-serif;box-shadow:0 10px 28px rgba(35,38,44,.25)}
+.visit-what{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.pillars{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:8px 0 2px}
+.pillar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:var(--sunken);font-size:12.5px;line-height:1.25}
+.pillar b{font-size:15px;min-width:28px}
+.pillar.g{background:var(--green-soft,#E3F4E8)}.pillar.a{background:var(--amber-soft,#FDF1CF)}.pillar.r{background:var(--red-soft,#FBE1DE)}
+/* ---- Modules & lessons form ---- */
+.mf-lessons{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.mf-lesson{padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2,#FBFAF6)}
+.mf-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mf-top small{color:var(--muted);font-size:12.5px}
+.mf-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:10px}
+.check{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-weight:600;font-size:14px}
+.check input{width:20px;height:20px;accent-color:var(--ink)}
+.mf-weeks{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-weight:600;font-size:14px}
+.mf-weeks input{width:72px}
