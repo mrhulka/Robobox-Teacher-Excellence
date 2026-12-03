@@ -445,7 +445,7 @@ function tabsFor(u: User): Tab[] {
 const TAB: Partial<Record<Role, string>> = {};
 let SEL: string | null = null; // teacher detail opened by a coordinator or leadership
 function go(tab: string): void {
-  const u = SESSION.get()!; TAB[u.role] = tab; SEL = null; PROF = false; SCH = ''; ADDM = false; ASG = ''; MODV = false; render(); entered();
+  const u = SESSION.get()!; TAB[u.role] = tab; SEL = null; PROF = false; SCH = ''; ADDM = false; ASG = ''; MODV = false; PAGE = ''; MENU = false; render(); entered();
   (document.querySelector('h1') as HTMLElement | null)?.focus({ preventScroll: true });
 }
 function openTeacher(name: string): void {
@@ -476,13 +476,14 @@ function render(): void {
     <header class="topbar">
       <img class="logo-img" src="assets/logo-mark.webp" width="75" height="28" alt="The Robobox">
       <nav class="topnav" aria-label="Main">${tabs.map((t) => `<button class="${t.id === active ? 'on' : ''}" ${t.id === active ? 'aria-current="page"' : ''} onclick="go('${t.id}')">${ic(t.icon, 18)}<span>${t.label}</span>${dot(t)}</button>`).join('')}</nav>
-      <button class="user-chip" onclick="openProfile()" ${gate ? 'disabled' : ''} aria-label="My profile — ${esc(u.name)}, ${esc(roleLabel)}">${face(u.role, u.name, 'avatar sm')}<span class="who"><b>${esc(u.name)}</b><small>${esc(roleLabel)}</small></span></button>
+      <button class="user-chip" onclick="toggleMenu()" ${gate ? 'disabled' : ''} aria-haspopup="menu" aria-expanded="${MENU}" aria-label="Menu — ${esc(u.name)}, ${esc(roleLabel)}">${face(u.role, u.name, 'avatar sm')}<span class="who"><b>${esc(u.name)}</b><small>${esc(roleLabel)}</small></span></button>
       <button class="icon-btn" onclick="logout()" aria-label="Sign out" title="Sign out">${ic('logout')}</button>
+      ${gate ? '' : menuPop(u)}
     </header>
-    ${testBar(u)}<main class="wrap" id="main">${gate || PROF ? profileView(u, gate) : installCard() + VIEWS[u.role + ':' + active](u)}</main>
+    ${testBar(u)}<main class="wrap" id="main">${gate || PROF ? profileView(u, gate) : PAGE ? pageView(u) : installCard() + VIEWS[u.role + ':' + active](u)}</main>
     ${gate ? '' : `<nav class="tabbar" aria-label="Main">${tabs.map((t) => `<button class="tab${t.id === active ? ' on' : ''}${t.short ? ' s-' + t.at : ''}" ${t.short ? `aria-label="${t.label}"` : ''} ${t.id === active ? 'aria-current="page"' : ''} onclick="go('${t.id}')">${ic(t.icon, 22)}<span class="lbl">${t.label}</span>${t.short ? `<span class="lbl-s" aria-hidden="true">${t.short}</span>` : ''}${dot(t)}</button>`).join('')}</nav>`}`;
 }
-function logout(): void { OTR = false; MODV = false; TMD_KEY = ''; pushOff(SESSION.get()?.token); SESSION.clear(); try { localStorage.removeItem('robobox_tester'); } catch (e) { /* ignore */ } ASG = ''; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); (Object.keys(TAB) as Role[]).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LM_M = ''; CF = ''; STD_EDIT = false; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t) t.innerHTML = ''; render(); }
+function logout(): void { OTR = false; MODV = false; PAGE = ''; MENU = false; TMD_KEY = ''; pushOff(SESSION.get()?.token); SESSION.clear(); try { localStorage.removeItem('robobox_tester'); } catch (e) { /* ignore */ } ASG = ''; NC = 0; NV = { school: '', date: '' }; STORE.setToken(''); (Object.keys(TAB) as Role[]).forEach((k) => delete TAB[k]); SEL = null; PROF = false; PF_SELFIE = ''; SCH = ''; ADDM = false; VISIT = null; UPD = 'official'; LM_M = ''; CF = ''; STD_EDIT = false; ATS = 'status'; ATM = 0; CTS = 'teachers'; const t = document.getElementById('toast'); if (t) t.innerHTML = ''; render(); }
 
 /* ================= LOGIN ================= */
 /* ================= SIGN IN: name (with suggestions) + password ================= */
@@ -1345,7 +1346,7 @@ function profileView(u: User, gate: boolean): string {
       ${field('pfLoc', 'Location', p?.location || h.location || '', 'autocomplete="address-level2" placeholder="Area, city — e.g. Dombivli, Thane"')}
       <button class="btn block" onclick="saveProfile()">${ic('check', 18)}${gate ? 'Save and continue' : 'Save profile'}</button>
       ${p ? `<p class="hint">Last updated ${fmtD(p.updatedAt.slice(0, 10))}.</p>` : ''}
-    </section>${gate ? '' : (u.role === 'teacher' ? timingCard(u) : '') + passwordCard() + notifCard()}`;
+    </section>${gate ? '' : passwordCard() + notifCard()}`;
 }
 function saveProfile(): void {
   const u = SESSION.get()!; const val = (id: string) => $(id).value.trim().replace(/\s+/g, ' ');
@@ -2551,7 +2552,7 @@ function specialReqCard(u: User): string {
 let ASG: '' | 'change' | 'sat' = ''; // school change form, or Saturday work form
 function openAssign(): void { ASG = 'change'; SEL = null; ADDM = false; render(); entered(); }
 function openSat(): void { ASG = 'sat'; SEL = null; ADDM = false; render(); entered(); }
-function closeAssign(): void { ASG = ''; render(); entered(); }
+function closeAssign(): void { ASG = ''; PAGE = ''; render(); entered(); }
 const satOn = (name: string, date = todayStr()) => STORE.get('assignments').find((x) => x.sat && x.teachers.includes(name) && x.from <= date && date <= x.to);
 const nextSat = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 6) d = addDays(d, 1); return d; };
 const canAssign = (u: User) => u.role === 'mod' || isTop(u);
@@ -2713,11 +2714,18 @@ function timingNow(name: string): string {
 
 /* ================= Modules & lessons: coordinators (for their teachers) and Manish/Parth (for anyone) add to the plan ================= */
 const canModules = (u: User) => u.role === 'mod' || isTop(u);
+// Coordinators edit or delete the modules of their team (theirs, or ones given to their teachers); Parth and Manish any.
+const canEditModule = (u: User, M: PlanModule) => isTop(u) || (u.role === 'mod' && (M.by === u.name || M.scopeMod === u.name));
+function editModule(id: string): void {
+  const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !canEditModule(SESSION.get()!, M)) return;
+  MF = { name: M.name, std: M.std, start: M.start, lessons: M.lessons.map((L) => ({ ...L })), edit: id, teachers: M.teachers.slice() }; render(); window.scrollTo(0, 0);
+}
+function cancelEditModule(): void { MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; render(); }
 let MODV = false;
 const newLesson = (): PlanLesson => ({ name: '', theory: true, activity: true, weeks: 1 });
-let MF: { name: string; std: string; start: string; lessons: PlanLesson[] } = { name: '', std: 'I', start: '', lessons: [newLesson()] };
+let MF: { name: string; std: string; start: string; lessons: PlanLesson[]; edit?: string; teachers?: string[] } = { name: '', std: 'I', start: '', lessons: [newLesson()] };
 function openModules(): void { MODV = true; SEL = null; ADDM = false; ASG = ''; if (!MF.start) MF.start = nextMonday(); render(); entered(); }
-function closeModules(): void { MODV = false; render(); entered(); }
+function closeModules(): void { MODV = false; PAGE = ''; MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; render(); entered(); }
 const nextMonday = () => { let d = addDays(todayStr(), 1); while (parseD(d).getDay() !== 1) d = addDays(d, 1); return d; };
 // The draft lives in MF; inputs write into it, and anything that changes dates or the number of rows redraws.
 function mfSet(k: 'name' | 'std' | 'start', v: string): void { MF[k] = v; if (k !== 'name') render(); }
@@ -2736,13 +2744,14 @@ function modulesView(u: User): string {
   const ds = MF.start ? mfDates(MF.start, MF.lessons) : []; const weeks = MF.lessons.reduce((a, L) => a + L.weeks, 0);
   const mine = STORE.get('planModules').filter((M) => u.role !== 'mod' || M.scopeMod === u.name || !M.scopeMod).sort((a, b) => b.start.localeCompare(a.start));
   return backLink(u.role === 'mod' ? 'My teachers' : 'Teachers', 'closeModules()') +
+    (MF.edit ? `<div class="notice brand">${ic('clipboard', 18)}<span>Editing <b>${esc(MF.name)}</b> — change anything below and save. Ticks teachers already made stay with the same lesson numbers.</span></div>` : '') +
     pageHead('Modules & lessons', 'Add a module to the lesson plan. Teachers tick each lesson’s Theory and Practical as they finish them, like the rest of the plan.') +
     `<section class="card">
       <label class="field-l" for="mfName">Module name</label><input id="mfName" value="${esc(MF.name)}" placeholder="e.g. Solar car" oninput="mfSet('name',this.value)">
       <div class="grid2"><div><label class="field-l" for="mfStd">Standard</label><select id="mfStd" onchange="mfSet('std',this.value)">${STDS.map((s) => `<option value="${s}"${s === MF.std ? ' selected' : ''}>Std ${s}</option>`).join('')}</select></div>
         <div><label class="field-l" for="mfStart">Starts on</label><input type="date" id="mfStart" value="${MF.start}" onchange="mfSet('start',this.value)"></div></div>
       <span class="field-l">Teachers <span class="muted">(optional)</span></span>
-      <div class="picks">${ts.map((t) => pick('mfT', t.name, t.name)).join('')}</div>
+      <div class="picks">${ts.map((t) => pick('mfT', t.name, t.name, (MF.teachers || []).includes(t.name))).join('')}</div>
       <p class="hint">Leave empty to give it to ${u.role === 'mod' ? 'all your teachers' : 'every teacher'} who teach Std ${MF.std}.</p>
       <label class="field-l" for="mfCount">Number of lessons</label><input type="number" id="mfCount" min="1" max="20" inputmode="numeric" value="${MF.lessons.length}" onchange="mfCount(this.value)">
       <div class="mf-lessons">${MF.lessons.map((L, i) => `<div class="mf-lesson">
@@ -2753,13 +2762,13 @@ function modulesView(u: User): string {
           <label class="mf-weeks">Weeks <input type="number" min="1" max="12" inputmode="numeric" value="${L.weeks}" aria-label="Lesson ${i + 1} weeks" onchange="mfLesson(${i},'weeks',this.value)"></label></div></div>`).join('')}</div>
       ${ds.length ? `<p class="tm-count">${plural(MF.lessons.length, 'lesson')} · ${plural(weeks, 'week')} · <b>${fmtD(ds[0][0])} – ${fmtD(ds[ds.length - 1][1])}</b></p>` : ''}
       <p class="err" id="mfErr" role="alert"></p>
-      <button class="btn block cta" onclick="saveModule()">${ic('plus', 18)}Add module to the plan</button></section>
+      <button class="btn block cta" onclick="saveModule()">${ic(MF.edit ? 'check' : 'plus', 18)}${MF.edit ? 'Save changes' : 'Add module to the plan'}</button>${MF.edit ? `<button class="btn ghost block" onclick="cancelEditModule()">Cancel editing</button>` : ''}</section>
     <h2 class="section-title">Modules added</h2>
     <div class="card list">${mine.length ? mine.map((M) => { const d2 = mfDates(M.start, M.lessons);
       return `<div class="row-item wrap-end"><span class="row-ic">${ic('book', 18)}</span><span class="row-main"><b>Std ${esc(M.std)} · ${esc(M.name)}</b>
         <small>${plural(M.lessons.length, 'lesson')} · ${fmtD(M.start)} – ${fmtD(d2[d2.length - 1][1])} · ${M.teachers.length ? esc(M.teachers.join(', ')) : M.scopeMod ? `${esc(M.scopeMod)}'s Std ${esc(M.std)} teachers` : `all Std ${esc(M.std)} teachers`} · by ${esc(M.by)}</small>
         <small>${M.lessons.map((L, i) => `${i + 1}. ${esc(L.name)} (${[L.theory ? 'Theory' : '', L.activity ? 'Practical' : ''].filter(Boolean).join(' + ')}, ${plural(L.weeks, 'week')})`).join(' · ')}</small></span>
-        <span class="row-end">${isTop(u) || M.by === u.name ? twoTap('pmod' + M.id, `delModule('${M.id}')`, 'Remove module') : ''}</span></div>`; }).join('')
+        <span class="row-end">${canEditModule(u, M) ? `<button class="btn ghost sm" onclick="editModule('${M.id}')">${ic('clipboard', 16)}Edit</button>${twoTap('pmod' + M.id, `delModule('${M.id}')`, 'Delete module')}` : ''}</span></div>`; }).join('')
       : empty('book', 'No modules added yet', 'Modules you add appear here and in your teachers’ lesson plans.')}</div>`;
 }
 function saveModule(): void {
@@ -2770,6 +2779,9 @@ function saveModule(): void {
   const bad = !MF.name ? 'Give the module a name.' : !MF.start ? 'Pick the start date.'
     : MF.lessons.map((L, i) => !L.name ? `Lesson ${i + 1}: add its name.` : !L.theory && !L.activity ? `Lesson ${i + 1}: tick Theory, Practical or both.` : '').find(Boolean) || '';
   setErr('mfErr', bad); if (bad) return;
+  if (MF.edit) { const old = STORE.get('planModules').find((x) => x.id === MF.edit); if (!old || !canEditModule(u, old)) return;
+    STORE.update('planModules', MF.edit, { name: MF.name, std: MF.std, start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ ...L })) });
+    MF = { name: '', std: MF.std, start: nextMonday(), lessons: [newLesson()] }; flash('ok', `${old.name} updated.`); render(); return; }
   const M = STORE.add('planModules', { name: MF.name, std: MF.std, start: MF.start, teachers, lessons: MF.lessons.map((L) => ({ ...L })), by: u.name, scopeMod: u.role === 'mod' ? u.name : undefined, at: new Date().toISOString() }) as PlanModule;
   const who = teachers.length ? teachers : Array.from(allowed).filter((n) => stdsOf(n).includes(M.std));
   notify(who.map((n) => 'teacher:' + n), `New module · Std ${M.std}: ${M.name}`, `${plural(M.lessons.length, 'lesson')} from ${fmtD(M.start)} — in your lesson plan`);
@@ -2777,8 +2789,76 @@ function saveModule(): void {
   flash('ok', `${M.name} added — ${plural(who.length, 'teacher')} will see it in their lesson plan.`); render();
 }
 function delModule(id: string): void {
-  const u = SESSION.get()!; const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !(isTop(u) || M.by === u.name)) return;
+  const u = SESSION.get()!; const M = STORE.get('planModules').find((x) => x.id === id); if (!M || !canEditModule(u, M)) return;
   STORE.remove('planModules', id); PENDING_DEL = ''; flash('ok', 'Module removed from the plan.'); render();
+}
+
+/* ================= profile menu (tap your photo) and the pages it opens ================= */
+let MENU = false; // menu open
+let PAGE = ''; // '' = the tab · lessonplan · timings · sat · modules · scores (settings = PROF)
+function toggleMenu(): void { MENU = !MENU; render(); if (MENU) setTimeout(() => (document.querySelector('.menu-pop button') as HTMLElement | null)?.focus(), 0); }
+document.addEventListener('click', (e) => { if (MENU && !(e.target as HTMLElement).closest('.menu-pop, .user-chip')) { MENU = false; render(); } });
+document.addEventListener('keydown', (e) => { if (MENU && e.key === 'Escape') { MENU = false; render(); (document.querySelector('.user-chip') as HTMLElement | null)?.focus(); } });
+function menuItems(u: User): [string, string, string][] { // [page, label, icon]
+  return [['lessonplan', 'Lesson Plan', 'book'], ['settings', 'Settings', 'shield'],
+    ...(u.role === 'teacher' ? [['timings', 'School Timings', 'clock']] as [string, string, string][] : []),
+    ...(u.role === 'mod' || isTop(u) ? [['sat', 'Assign Saturday work', 'calendar'], ['modules', 'Modules', 'clipboard']] as [string, string, string][] : []),
+    ...(isTop(u) ? [['scores', 'Teacher Scores', 'chart']] as [string, string, string][] : [])];
+}
+function menuPop(u: User): string {
+  return MENU ? `<div class="menu-pop" role="menu" aria-label="Menu">${menuItems(u).map(([p, l, i]) => `<button role="menuitem" onclick="openPage('${p}')">${ic(i, 18)}${l}</button>`).join('')}
+    <button role="menuitem" class="danger" onclick="logout()">${ic('logout', 18)}Sign out</button></div>` : '';
+}
+function openPage(p: string): void {
+  MENU = false; SEL = null; ADDM = false; PROF = false; MODV = false; ASG = ''; PAGE = '';
+  if (p === 'settings') { openProfile(); return; }
+  if (p === 'sat') ASG = 'sat';
+  if (p === 'modules') { MODV = true; if (!MF.start) MF.start = nextMonday(); }
+  PAGE = p; render(); entered();
+}
+function closePage(): void { PAGE = ''; ASG = ''; MODV = false; render(); entered(); }
+function pageView(u: User): string {
+  const back = backLink('Back', 'closePage()');
+  if (PAGE === 'lessonplan') return back + lessonPlanView(u);
+  if (PAGE === 'timings' && u.role === 'teacher') return back + pageHead('School Timings', 'Your working days and in/out times for each school.') + timingCard(u);
+  if (PAGE === 'sat' && canAssign(u)) return assignForm(u);
+  if (PAGE === 'modules' && canModules(u)) return modulesView(u);
+  if (PAGE === 'scores' && isTop(u)) return back + scoresView();
+  PAGE = ''; return VIEWS[u.role + ':' + (TAB[u.role] || tabsFor(u)[0].id)](u);
+}
+
+/* ---- Lesson Plan: the whole plan for any month and standard, for everyone (read only) ---- */
+let LPV_M = ''; let LPV_S = '';
+function setLPV(m: string, s: string): void { LPV_M = m; LPV_S = s; render(); }
+function lessonPlanView(u: User): string {
+  const ms = planMonths(); const cur = todayStr().slice(0, 7);
+  const m = LPV_M || (ms.includes(cur) ? cur : ms[0]); const i = ms.indexOf(m);
+  const s = LPV_S || (u.role === 'teacher' && stdsOf(u.name)[0]) || 'I';
+  const rows = planRows().filter((r) => r.m === m && r.std === s);
+  const cell = (t?: string) => t ? esc(t) : '<span class="muted">—</span>';
+  return pageHead('Lesson Plan', 'The plan for every standard, month by month: Theory and Activity for each week, plus modules added in the app.') +
+    `<section class="card week-nav"><button class="icon-btn" aria-label="Previous month" onclick="setLPV('${ms[i - 1] || m}','${s}')"${i <= 0 ? ' disabled' : ''}>${ic('chevL')}</button>
+      <div><b>${monthName(m)}</b><small>Std ${s}</small></div>
+      <button class="icon-btn" aria-label="Next month" onclick="setLPV('${ms[i + 1] || m}','${s}')"${i >= ms.length - 1 ? ' disabled' : ''}>${ic('chevR')}</button></section>
+    <div class="chips lpv-stds" role="group" aria-label="Standard">${STDS.map((x) => `<button class="chip${x === s ? ' on' : ''}" aria-pressed="${x === s}" onclick="setLPV('${m}','${x}')">Std ${x}</button>`).join('')}</div>` +
+    (rows.length ? rows.map((r) => `<section class="card lpv"><h3 class="card-title">${esc(modName(r.module))}${r.lesson ? ` <small class="muted">· ${esc(r.lesson)} · ${fmtD(r.from)}–${fmtD(r.to)}</small>` : ''}</h3>
+      ${r.weeks.map((w, k) => w.brk ? `<div class="lpv-week brk"><b>Week ${k + 1}</b><span>${esc(w.brk)}</span></div>` : w.t || w.a ? `<div class="lpv-week"><b>Week ${k + 1}<small>${wkLabel(m, k + 1)}</small></b>
+        <div><p><span class="lpv-tag">Theory</span>${cell(w.t)}</p><p><span class="lpv-tag act">Activity</span>${cell(w.a)}</p></div></div>` : '').join('')}</section>`).join('')
+      : `<div class="card">${empty('book', 'Nothing planned', `No lessons for Std ${s} in ${monthName(m)}.`)}</div>`);
+}
+
+/* ---- Teacher Scores (Parth, Manish): every teacher's visit averages, best to lowest ---- */
+function scoresView(): string {
+  const fbs = STORE.get('feedback');
+  const rows = STORE.get('teachers').map((t) => { const g = fbs.filter((f) => f.teacher === t.name); const mean = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    return { t, n: g.length, all: mean(g.map((f) => f.score)), ps: CONFIG.pillars.map((p) => mean(g.map((f) => pillarAvg(f, p.id)))), last: g.map((f) => f.date).sort().pop() || '' }; })
+    .sort((a, b) => (b.all ?? -1) - (a.all ?? -1));
+  const f1 = (v: number | null) => v == null ? '—' : v.toFixed(1);
+  return pageHead('Teacher Scores', 'Average visit scores per teacher — overall and per heading. Tap a teacher for every visit.') +
+    searchBox('scTable', 'Search teacher or coordinator') +
+    `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">Visits</th><th class="num">Overall</th>${CONFIG.pillars.map((p) => `<th class="num">${esc(p.name)}</th>`).join('')}<th>Last visit</th></tr></thead><tbody id="scTable">
+      ${rows.map((r) => `<tr tabindex="0" data-q="${esc((r.t.name + ' ' + r.t.mod).toLowerCase())}" onclick="closePage();openTeacher('${esc(r.t.name)}')"><td><b>${esc(r.t.name)}</b><br><small class="muted">${esc(r.t.mod)}</small></td><td class="num">${r.n}</td><td class="num"><b>${f1(r.all)}</b></td>${r.ps.map((v) => `<td class="num">${f1(v)}</td>`).join('')}<td>${r.last ? fmtD(r.last) : '—'}</td></tr>`).join('')}
+    </tbody></table></div></div>${scoresDl(STORE.get('teachers').map((t) => t.name))}`;
 }
 
 /* ================= views ================= */

@@ -117,6 +117,13 @@ worked late; the minutes and reason are kept on the record, shown on her teacher
 **Saturday work**: Saturdays are worked only when a coordinator (or Parth/Manish) assigns it from the Teachers tab —
 teachers, school, the Saturday, in/out times and a reason. That Saturday becomes a working day for those teachers.
 
+## Menu (tap your photo)
+Everyone: **Lesson Plan** (the whole plan, any month and standard, read only), **Settings** (photo, profile details,
+password, notifications), **Sign out**. Teachers also get **School Timings**; coordinators and Parth/Manish get **Assign
+Saturday work** and **Modules** (add, edit, delete); Parth and Manish get **Teacher Scores** (every teacher's average
+overall and per heading, tap for every visit, plus the scores Excel). Coordinators edit/delete their team's modules;
+Parth and Manish any.
+
 ## Visit scores
 On each teacher's page (her coordinator and leadership) every visit, newest first, shows the overall score and one
 score per heading (Academic & Syllabus, Practical Learning, Overall Experience = the average of its points, N/A left

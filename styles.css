@@ -859,3 +859,20 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .check input{width:20px;height:20px;accent-color:var(--ink)}
 .mf-weeks{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-weight:600;font-size:14px}
 .mf-weeks input{width:72px}
+/* ---- profile menu ---- */
+.topbar{position:relative}
+.user-chip[aria-expanded="true"]{box-shadow:var(--ring)}
+.menu-pop{position:absolute;top:calc(100% - 4px);right:12px;z-index:80;min-width:230px;padding:6px;border-radius:18px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 18px 40px rgba(35,38,44,.18);display:flex;flex-direction:column;animation:rb-rise .18s cubic-bezier(.22,1,.36,1)}
+.menu-pop button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;border:0;border-radius:12px;background:none;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);text-align:left}
+.menu-pop button:hover,.menu-pop button:focus-visible{background:var(--sunken)}
+.menu-pop button.danger{color:var(--red);border-top:1px solid var(--line);border-radius:0 0 12px 12px;margin-top:4px}
+/* ---- Lesson Plan viewer ---- */
+.lpv-stds{margin:0 0 12px}
+.lpv .card-title small{font-weight:500;font-size:13px}
+.lpv-week{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.lpv-week b{display:flex;flex-direction:column;font-size:14px}
+.lpv-week b small{font-weight:500;color:var(--muted);font-size:12px}
+.lpv-week p{margin:0 0 6px;font-size:14px;line-height:1.45}
+.lpv-week.brk{color:var(--muted)}
+.lpv-tag{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
+.lpv-tag.act{background:var(--brand);color:var(--ink)}
