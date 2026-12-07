@@ -11,7 +11,7 @@ interface SeedData { moderators: string[]; schools: School[]; teachers: Teacher[
 
 interface User { role: Role; name: string; mod?: string; token?: string; } // token: signed by api.php on the hosted site
 
-interface Attendance { id?: string; teacher: string; date: string; inTime: string; inSchool: string; inLate: number; inDist: number; outTime?: string; outSchool?: string; outDist?: number; outEarly?: number; outOver?: number; overReason?: string; } // outOver = minutes past her out time, with her reason
+interface Attendance { id?: string; teacher: string; date: string; inTime: string; inSchool: string; inLate: number; inDist: number; outTime?: string; outSchool?: string; outDist?: number; outEarly?: number | null; outOver?: number; overReason?: string; } // outOver = minutes past her out time, with her reason
 interface Feedback {
   id?: string; mod: string; teacher: string; school: string; date: string;
   grade: string; module: string; students: number;

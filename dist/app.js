@@ -440,6 +440,21 @@ function firstIns(recs) {
         m.set(a.date, a); });
     return Array.from(m.values());
 }
+// Working hours: every closed session counts, so a teacher who signs out by mistake and checks in again keeps all her time.
+const sessMins = (a) => a.inTime && a.outTime ? Math.max(0, Math.round((new Date(a.outTime).getTime() - new Date(a.inTime).getTime()) / 60000)) : 0;
+const dayMins = (name, d) => teacherAtt(name).filter((a) => a.date === d).reduce((s, a) => s + sessMins(a), 0);
+const hm = (m) => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`;
+const hrs = (m) => Math.round(m / 6) / 10; // minutes → hours, 1 decimal (Excel)
+// Totals over [from, to]: average per day worked, and per week (Mon–Sun weeks with any hours).
+function workHours(name, from, to) {
+    const byDay = new Map();
+    teacherAtt(name).filter((a) => a.date >= from && a.date <= to).forEach((a) => { const m = sessMins(a); if (m)
+        byDay.set(a.date, (byDay.get(a.date) || 0) + m); });
+    const total = Array.from(byDay.values()).reduce((x, y) => x + y, 0);
+    const weeks = new Set(Array.from(byDay.keys()).map((d) => addDays(d, -((parseD(d).getDay() + 6) % 7))));
+    return { total, days: byDay.size, perDay: byDay.size ? Math.round(total / byDay.size) : 0, perWeek: weeks.size ? Math.round(total / weeks.size) : 0 };
+}
+const weekStart = () => addDays(todayStr(), -((parseD(todayStr()).getDay() + 6) % 7));
 function avgOf(recs) { const ds = firstIns(recs); return ds.length ? Math.round(ds.reduce((s, a) => s + (a.inLate || 0), 0) / ds.length) : 0; }
 function avgLate(name) { return avgOf(teacherAtt(name).filter((a) => a.inTime)); }
 // Average login delay over a window: rolling 7 days ('week') or current calendar month ('month').
@@ -911,9 +926,12 @@ async function punch(kind) {
         }
         if (kind === 'in') {
             const now = new Date().toISOString();
-            const lm = lateMins(now, u.name, school.id);
+            const before = teacherAtt(u.name).filter((a) => a.date === todayStr());
+            const lm = before.length ? 0 : lateMins(now, u.name, school.id); // back in the same day: lateness counts once, from the first check-in
+            before.forEach((a) => { if (a.outEarly)
+                STORE.update('attendance', a.id, { outEarly: null }); });
             STORE.add('attendance', { teacher: u.name, date: todayStr(), inTime: now, inSchool: school.id, inLate: lm, inDist: Math.round(g.dist) });
-            flash('ok', `Checked in at ${school.name}${lm ? ` · ${lm} min late` : ' · on time'}.`);
+            flash('ok', before.length ? `Checked in again at ${school.name} — today's hours keep adding up.` : `Checked in at ${school.name}${lm ? ` · ${lm} min late` : ' · on time'}.`);
         }
         else {
             const open = openPunch(u.name);
@@ -940,6 +958,9 @@ function tHome(u) {
     const nextCover = STORE.get('assignments').filter((x) => x.teachers.includes(u.name) && x.from > todayStr()).sort((a, b) => a.from.localeCompare(b.from))[0];
     const open = openPunch(u.name);
     const lv = leaveOn(u.name);
+    const todayRecs = teacherAtt(u.name).filter((a) => a.date === todayStr());
+    const todayMins = dayMins(u.name, todayStr());
+    const lastOut = open ? undefined : todayRecs.filter((a) => a.outTime).sort((a, b) => b.outTime.localeCompare(a.outTime))[0];
     const tasks = STORE.get('tasks').filter((x) => x.teacher === u.name && x.status !== 'Done');
     const openReqs = STORE.get('requests').filter((r) => r.teacher === u.name && reqStatus(r) !== 'Fulfilled').length;
     const am = attMonth(u.name, todayStr().slice(0, 7));
@@ -952,8 +973,9 @@ function tHome(u) {
         (nextCover ? `<div class="notice info">${ic('calendar', 18)}<span>Coming up: ${nextCover.sat ? `<b>Saturday work</b> at <b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> on ${fmtD(nextCover.from)}, ${nextCover.in}–${nextCover.out}` : `<b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> from ${fmtD(nextCover.from)}${nextCover.to !== nextCover.from ? ' to ' + fmtD(nextCover.to) : ''}`} — ${esc(nextCover.reason)}</span></div>` : '') +
         `<section class="card checkin hero">
       <div class="checkin-status${open ? ' in' : ''}"><span class="status-dot" aria-hidden="true"></span><div>
-        <b>${open ? 'Checked in' : 'Not checked in'}</b>
-        <small>${open ? `${esc(schoolName(open.inSchool))} · since ${fmtT(open.inTime)}${open.inLate ? ` · ${open.inLate} min late` : ' · on time'}` : `${slotsFor(u.name, todayStr()).length ? 'Today: ' + esc(slotText(slotsFor(u.name, todayStr()))) : expectedIn(u.name, todayStr()) ? 'Reporting time ' + expectedIn(u.name, todayStr()) : 'No class today'} · within ${CONFIG.geofenceMeters} m of school`}</small>
+        <b>${open ? 'Checked in' : lastOut ? 'Checked out' : 'Not checked in'}</b>
+        <small>${open ? `${esc(schoolName(open.inSchool))} · since ${fmtT(open.inTime)}${todayRecs.length > 1 ? ` · ${hm(todayMins)} earlier today` : open.inLate ? ` · ${open.inLate} min late` : ' · on time'}`
+            : lastOut ? `Left at ${fmtT(lastOut.outTime)} · ${hm(todayMins)} worked today. Signed out by mistake? Check in again — all of today's hours count.` : `${slotsFor(u.name, todayStr()).length ? 'Today: ' + esc(slotText(slotsFor(u.name, todayStr()))) : expectedIn(u.name, todayStr()) ? 'Reporting time ' + expectedIn(u.name, todayStr()) : 'No class today'} · within ${CONFIG.geofenceMeters} m of school`}</small>
       </div></div>
       <label class="field-l" for="punchSchool">School</label>
       <select id="punchSchool" onchange="drawFence();locateMe(false)">${schools.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
@@ -967,6 +989,7 @@ function tHome(u) {
     <div class="kpis">
       <div class="stat ring-tile">${ring(am.present, am.workdays, `${am.present} of ${am.workdays} working days present in ${monthName(todayStr().slice(0, 7))}`)}<span><b>Days present</b><small>of ${am.workdays} working days in ${parseD(todayStr()).toLocaleDateString([], { month: 'long' })}</small></span></div>
       ${kpi('Avg delay · week', avgLateWindow(u.name, 'week') + '<small> min</small>', 'clock')}
+      ${kpi('Hours · this week', hm(workHours(u.name, weekStart(), todayStr()).total), 'clock')}
       ${kpi('Open tasks', tasks.length, 'clipboard')}
       ${kpi('Open requests', openReqs, 'package')}
     </div>
@@ -997,6 +1020,13 @@ function dayState(name, iso, first) {
         return 'leave';
     // ponytail: absences count only from the teacher's first check-in in the app (not before rollout), never for today.
     return first && iso >= first && iso < todayStr() ? 'absent' : 'none';
+}
+// Average working hours for a month (all sessions of a day added up) — teacher's Attendance and the teacher page.
+function hoursKpis(name, month) {
+    const w = workHours(name, month + '-01', lastDayOf(month));
+    const wk = workHours(name, weekStart(), todayStr());
+    return `<h2 class="section-title">Working hours · ${monthName(month)}</h2><p class="hint">All of a day's check-ins add up, so signing out by mistake and checking in again loses nothing.</p>
+    <div class="kpis three">${kpi('This week', hm(wk.total), 'clock')}${kpi('Avg / day', w.days ? hm(w.perDay) : '—', 'calendar')}${kpi('Avg / week', w.days ? hm(w.perWeek) : '—', 'chart')}</div>`;
 }
 function tAttendance(u) {
     return pageHead('Attendance', `Late is measured against your approved school timings (My profile). Check in within ${CONFIG.geofenceMeters} m of school.`) +
@@ -1038,9 +1068,10 @@ function attStatus(u) {
       ${kpi('Avg delay · this month', avgLateWindow(u.name, 'month') + ' min', 'calendar')}
       ${kpi('Avg delay · all time', avgLate(u.name) + ' min', 'chart')}
     </div>
+    ${hoursKpis(u.name, prefix)}
     <h2 class="section-title">Check-ins</h2>
-    <div class="card flush">${monthRecs.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Delay</th><th>School</th></tr></thead><tbody>
-      ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}${a.outEarly ? `<br><small>${a.outEarly} min early</small>` : ''}${a.outOver ? `<br><small>${a.outOver} min late working</small>` : ''}</td><td class="num">${a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
+    <div class="card flush">${monthRecs.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Delay</th><th>School</th></tr></thead><tbody>
+      ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}${a.outEarly ? `<br><small>${a.outEarly} min early</small>` : ''}${a.outOver ? `<br><small>${a.outOver} min late working</small>` : ''}</td><td class="num">${a.outTime ? hm(sessMins(a)) : '—'}</td><td class="num">${firstIns(monthRecs.filter((x) => x.date === a.date))[0] !== a ? badge('Back in', 'amber') : a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
         <td>${esc(schoolName(a.inSchool))}${a.outSchool && a.outSchool !== a.inSchool ? ' → ' + esc(schoolName(a.outSchool)) : ''}</td></tr>`).join('')}</tbody></table></div>`
         : empty('clock', 'No check-ins this month', 'Check in from Home when you reach school.')}</div>
     ${missCard(u.name, prefix, true)}${reportCard(u)}`;
@@ -2197,6 +2228,7 @@ function perfInner(name) {
       ${kpi('Delay · week', avgLateWindow(name, 'week') + ' min', 'clock')}
       ${kpi('Delay · month', avgLateWindow(name, 'month') + ' min', 'calendar')}
     </div>
+    ${hoursKpis(name, todayStr().slice(0, 7))}
     <h2 class="section-title">Visit history · newest first</h2>
     <div class="card">${fb.length ? rows : empty('pin', 'No visits yet', 'Scores and action plans appear after a classroom visit.')}</div>
     ${scoresDl([name], name)}`;
@@ -3308,6 +3340,7 @@ function teacherMonthHtml(name, month) {
     const t = STORE.teacher(name);
     const from = month + '-01', to = lastDayOf(month);
     const a = attMonth(name, month);
+    const wh = workHours(name, from, to);
     const ss = sessionsOf(name, from, to);
     const mods = modulesOf(name, from, to);
     const c = (k) => ss.filter((s) => s.st === k).length;
@@ -3317,8 +3350,8 @@ function teacherMonthHtml(name, month) {
     const reqs = STORE.get('requests').filter((r) => r.teacher === name && (r.createdAt || '').startsWith(month));
     const covers = STORE.get('assignments').filter((x) => x.teachers.includes(name) && x.from <= to && x.to >= from);
     return rpHead('Monthly summary', ((_a = profileOf('teacher', name)) === null || _a === void 0 ? void 0 : _a.fullName) || name, `Teacher · ${schoolsOfTeacher(t).map((s) => schoolLabel(s.name)).join(', ')} · Coordinator ${t.mod}`, month) +
-        `<h2>Attendance</h2>${rpKpis([['Working days', a.workdays], ['Present', a.present], ['Late', a.late], ['No sign-in', a.absent], ['No sign-out', a.noOut], ['On leave', a.leave], ['Avg delay (min)', a.avgDelay]])}
-    ${rpTable(['Date', 'In', 'Out', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) : 'Not signed out', r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
+        `<h2>Attendance</h2>${rpKpis([['Working days', a.workdays], ['Present', a.present], ['Late', a.late], ['No sign-in', a.absent], ['No sign-out', a.noOut], ['On leave', a.leave], ['Avg delay (min)', a.avgDelay], ['Hours worked', hm(wh.total)], ['Avg hours / day', hm(wh.perDay)], ['Avg hours / week', hm(wh.perWeek)]])}
+    ${rpTable(['Date', 'In', 'Out', 'Hours', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) : 'Not signed out', r.outTime ? hm(sessMins(r)) : '', firstIns(recs.filter((x) => x.date === r.date))[0] !== r ? 'Back in' : r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
     <h2>Classes</h2>${rpKpis([['Lesson parts planned', ss.length], ['Done', c('Done')], ['Carried forward', c('Carried forward') + c('Carry-forward asked')], ['Overdue', c('Overdue')], ['Not due yet', c('This week') + c('Coming up')], ['% done', ss.length ? Math.round((100 * c('Done')) / ss.length) + '%' : '—']])}
     <h2>Modules</h2>${rpKpis([['Completed', mods.filter((m) => m.status === 'Completed').length], ['In progress', mods.filter((m) => m.status === 'In progress').length], ['Not started', mods.filter((m) => m.status === 'Not started').length]])}
     ${rpTable(['Module', 'Status', 'Sessions done'], mods.map((m) => [m.name, m.status, `${m.done} of ${m.sessions}`]), 'No modules scheduled this month.')}
@@ -3343,12 +3376,12 @@ function coordMonthHtml(mod, month) {
     ${v.missing.length ? `<p>Not visited: ${esc(v.missing.map((s) => schoolLabel(s.name)).join(', '))}${r ? ` — reason: ${esc(r.reason)}` : ''}</p>` : ''}
     ${rpTable(['Date', 'School', 'Reached at', 'Left at', 'Reviews'], cis.map((c) => [fmtD(c.date), schoolLabel(schoolName(c.school)), fmtT(c.at), c.outAt ? `${fmtT(c.outAt)} (${stayText(c)})` : 'No check-out', fbs.filter((f) => f.school === c.school && f.date === c.date).length]), 'No check-ins this month.')}
     ${nv.length ? `<h2>Visits that didn't happen</h2>${rpTable(['Date', 'School', 'Reason'], nv.map((p) => [fmtD(p.date), schoolLabel(schoolName(p.school)), p.reason || '']))}` : ''}
-    <h2>Teachers</h2>${rpTable(['Teacher', 'Present', 'No sign-in', 'No sign-out', 'Leave', 'Avg delay', 'Classes taken', '% done', 'Modules done', 'In progress', 'Reviews'], ts.map((t) => {
+    <h2>Teachers</h2>${rpTable(['Teacher', 'Present', 'No sign-in', 'No sign-out', 'Leave', 'Avg delay', 'Avg hours / day', 'Classes taken', '% done', 'Modules done', 'In progress', 'Reviews'], ts.map((t) => {
             const a = attMonth(t.name, month);
             const ss = sessionsOf(t.name, from, to);
             const d = ss.filter((s) => s.st === 'Done').length;
             const ms = modulesOf(t.name, from, to);
-            return [t.name, `${a.present}/${a.workdays}`, a.absent, a.noOut, a.leave, a.avgDelay + ' min', d, ss.length ? Math.round((100 * d) / ss.length) + '%' : '—', ms.filter((m) => m.status === 'Completed').length, ms.filter((m) => m.status === 'In progress').length, fbs.filter((f) => f.teacher === t.name).length];
+            return [t.name, `${a.present}/${a.workdays}`, a.absent, a.noOut, a.leave, a.avgDelay + ' min', hm(workHours(t.name, from, to).perDay), d, ss.length ? Math.round((100 * d) / ss.length) + '%' : '—', ms.filter((m) => m.status === 'Completed').length, ms.filter((m) => m.status === 'In progress').length, fbs.filter((f) => f.teacher === t.name).length];
         }))}
     <p class="rp-foot">Robobox Teacher Excellence · generated ${fmtLong(todayStr())}</p>`;
 }
@@ -3357,10 +3390,10 @@ function teacherBook(names, filename) {
     const today = todayStr(), month = today.slice(0, 7);
     const qids = CONFIG.pillars.flatMap((p) => p.q.map((q) => q[0]));
     const summary = [['Teacher', 'Full name', 'Coordinator', 'Schools', 'Grades', 'Phone', 'Standards', 'Lesson parts to date', 'Done', 'Carried forward', 'Overdue', 'Not due yet', '% done', 'Modules completed', 'Modules in progress',
-            'Visits', 'Avg score', 'Latest RAG', 'Growth', 'Avg delay (min)', `Present (${monthName(month)})`, `No sign-in (${monthName(month)})`, `No sign-out (${monthName(month)})`, 'Open requests']];
+            'Visits', 'Avg score', 'Latest RAG', 'Growth', 'Avg delay (min)', `Present (${monthName(month)})`, `No sign-in (${monthName(month)})`, `No sign-out (${monthName(month)})`, `Hours worked (${monthName(month)})`, `Avg hours / day (${monthName(month)})`, `Avg hours / week (${monthName(month)})`, 'Open requests']];
     const lessons = [['Teacher', 'Week starting', 'Week', 'Std', 'Module', 'Part', 'Lesson', 'Status', 'Reason', 'Done at']];
     const modules = [['Teacher', 'Module', 'Lesson parts', 'Done', 'Status']];
-    const att = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Late (min)', 'Left early (min)', 'Worked late (min)', 'Why late', 'School in', 'School out', 'Distance in (m)']];
+    const att = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Hours', 'Late (min)', 'Left early (min)', 'Worked late (min)', 'Why late', 'School in', 'School out', 'Distance in (m)']];
     const reviews = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Lesson / topic', 'Students', 'Score', 'RAG', 'Independent?', 'Improvement area', 'Action', 'Observation', 'Action plan', 'Next visit', ...qids, ...CONFIG.critical.map((c) => c[0])]];
     const leave = [['Teacher', 'Type', 'From', 'To', 'Reason', 'Status', 'Decided by']];
     const reqs = [['Teacher', 'Ref', 'Placed', 'School', 'Project', 'Components', 'Status', 'Special case', 'Special reason', 'Decided by', 'Expected', 'Fulfilled']];
@@ -3377,9 +3410,10 @@ function teacherBook(names, filename) {
         const r = teacherRag(n);
         const g = teacherGrowth(n);
         const a = attMonth(n, month);
+        const wh = workHours(n, month + '-01', lastDayOf(month));
         summary.push([n, ((_a = profileOf('teacher', n)) === null || _a === void 0 ? void 0 : _a.fullName) || '', t.mod, schoolsOfTeacher(t).map((s) => s.name).join(', '), (t.grades || []).join(', '), t.phone || '', stdsOf(n).join(', '), ss.length, c('Done'), c('Carried forward') + c('Carry-forward asked'), c('Overdue'), c('This week') + c('Coming up'),
             ss.length ? Math.round((100 * c('Done')) / ss.length) : '', ms.filter((m) => m.status === 'Completed').length, ms.filter((m) => m.status === 'In progress').length,
-            r.visits, r.avg != null ? r.avg.toFixed(2) : '', r.key === 'none' ? 'Unrated' : r.key, g != null ? g.toFixed(2) : '', avgLate(n), `${a.present}/${a.workdays}`, a.absent, a.noOut,
+            r.visits, r.avg != null ? r.avg.toFixed(2) : '', r.key === 'none' ? 'Unrated' : r.key, g != null ? g.toFixed(2) : '', avgLate(n), `${a.present}/${a.workdays}`, a.absent, a.noOut, hrs(wh.total), hrs(wh.perDay), hrs(wh.perWeek),
             STORE.get('requests').filter((q) => q.teacher === n && reqStatus(q) !== 'Fulfilled').length]);
         ss.forEach((s) => lessons.push([n, s.date, s.week, s.std, s.module, s.part, s.text, s.st, s.reason, s.at ? s.at.slice(0, 16).replace('T', ' ') : '']));
         ms.forEach((m) => modules.push([n, m.name, m.sessions, m.done, m.status]));
@@ -3392,9 +3426,9 @@ function teacherBook(names, filename) {
                 if (st === 'off' && !day.length)
                     continue;
                 if (day.length)
-                    day.forEach((x) => { var _a, _b; return att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), expectedOut(n, d), fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.inLate, (_a = x.outEarly) !== null && _a !== void 0 ? _a : '', (_b = x.outOver) !== null && _b !== void 0 ? _b : '', x.overReason || '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]); });
+                    day.forEach((x) => { var _a, _b; return att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), expectedOut(n, d), fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.outTime ? hrs(sessMins(x)) : '', x.inLate, (_a = x.outEarly) !== null && _a !== void 0 ? _a : '', (_b = x.outOver) !== null && _b !== void 0 ? _b : '', x.overReason || '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]); });
                 else
-                    att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), expectedIn(n, d), expectedOut(n, d), '', '', '', '', '', '', '', '', '']);
+                    att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), expectedIn(n, d), expectedOut(n, d), '', '', '', '', '', '', '', '', '', '']);
             }
         teacherFeedback(n).slice().reverse().forEach((f) => reviews.push([n, f.date, f.mod, schoolName(f.school), f.grade, f.module, f.students, f.score != null ? f.score.toFixed(2) : '', f.rag,
             f.judgement.independence, f.judgement.improvement, f.judgement.action, f.note, f.actionPlan || '', f.nextVisit || '', ...qids.map((q) => { var _a; return (_a = f.ratings[q]) !== null && _a !== void 0 ? _a : ''; }), ...CONFIG.critical.map((c) => f.critical[c[0]] || '')]));
