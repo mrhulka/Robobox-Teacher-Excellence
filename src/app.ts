@@ -1637,7 +1637,7 @@ function mTeachers(u: User): string {
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
   return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
-    visitTargetCard(u) + timingsCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
+    visitTargetCard(u) + timingsCard(u) + reconCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
     `<div class="card list" id="tList">${ts.map((t) => {
       const rag = teacherRag(t.name); const lv = leaveOn(t.name);
       return `<button class="row-item tap" data-q="${esc(t.name.toLowerCase())}" onclick="openTeacher('${esc(t.name)}')">${face('teacher', t.name)}
@@ -2477,18 +2477,18 @@ const missLabel = (m: Miss) => m.kind === 'in' ? 'No sign-in' : 'No sign-out';
 // Reconciling a missed sign-out: the time she left, why it wasn't recorded (a fixed choice) and a sentence about it.
 let REC = '';
 // From the 25th, Home reminds a teacher of this month's days with no sign-out (a push goes out the same day, from the server).
-const reconDue = (name: string) => Number(todayStr().slice(8)) >= 25 ? misses(name, todayStr().slice(0, 7) + '-01', todayStr()).filter((m) => m.kind === 'out').length : 0;
+const reconDue = (name: string) => Number(todayStr().slice(8)) >= 25 ? misses(name, todayStr().slice(0, 7) + '-01', todayStr()).filter((m) => m.kind === 'out' && openOn(name, m.date)?.recon?.status !== 'Pending').length : 0;
 const RECON_TYPES = ['Forgot to sign out', 'Network issue'];
 const openOn = (name: string, d: string) => teacherAtt(name).filter((a) => a.date === d && a.inTime && !a.outTime).sort((a, b) => b.inTime.localeCompare(a.inTime))[0];
 function openRecon(d: string): void { REC = d; render(); setTimeout(() => $('rcTime')?.focus(), 0); }
 function reconForm(name: string, d: string): string {
   const a = openOn(name, d); const exp = expectedOut(name, d);
-  return `<section class="recon-form"><b>Sign-out for ${fmtLong(d)}</b><small class="hint">You signed in at ${fmtT(a?.inTime)}${exp ? ` · your out time is ${exp}` : ''}.</small>
+  return `<section class="recon-form"><b>Sign-out for ${fmtLong(d)}</b><small class="hint">You signed in at ${fmtT(a?.inTime)}${exp ? ` · your out time is ${exp}` : ''}. Your coordinator approves it before it counts.</small>
     <label class="field-l" for="rcTime">Time you left</label><input type="time" id="rcTime" value="${exp || ''}">
     <label class="field-l" for="rcType">Why wasn't it recorded?</label><select id="rcType"><option value="">Choose…</option>${RECON_TYPES.map((t) => `<option>${t}</option>`).join('')}</select>
     <label class="field-l" for="rcWhy">Tell us what happened <span class="req-tag">Required</span></label><textarea id="rcWhy" rows="2" placeholder="e.g. Left in a hurry for a parent meeting and the app didn't load"></textarea>
     <p class="err" id="rcErr" role="alert"></p>
-    <div class="btn-row"><button class="btn sm" onclick="saveRecon('${d}')">${ic('check', 16)}Save sign-out</button><button class="btn ghost sm" onclick="REC='';render()">Cancel</button></div></section>`;
+    <div class="btn-row"><button class="btn sm" onclick="saveRecon('${d}')">${ic('send', 16)}Send to coordinator</button><button class="btn ghost sm" onclick="REC='';render()">Cancel</button></div></section>`;
 }
 function saveRecon(d: string): void {
   const u = SESSION.get()!; const a = openOn(u.name, d); if (!a) { REC = ''; render(); return; }
@@ -2499,18 +2499,36 @@ function saveRecon(d: string): void {
   const out = new Date(`${d}T${tm}:00`);
   if (out.getTime() <= new Date(a.inTime).getTime()) { setErr('rcErr', `The time you left must be after you signed in (${fmtT(a.inTime)}).`); return; }
   const outT = out.toISOString();
-  STORE.update('attendance', a.id!, { outTime: outT, outSchool: a.inSchool, outEarly: earlyMins(u.name, outT, a.inSchool), recon: { type, reason: why, at: new Date().toISOString() } });
-  notify([modKey(u.name)], `${u.name} reconciled a sign-out`, `${fmtD(d)} · left at ${fmtT(outT)} · ${type}: ${why}`);
-  REC = ''; flash('ok', `Sign-out for ${fmtD(d)} saved · ${hm(sessMins({ ...a, outTime: outT }))} that day.`); render();
+  STORE.update('attendance', a.id!, { recon: { type, reason: why, at: new Date().toISOString(), out: outT, status: 'Pending' } });
+  notify([modKey(u.name)], `Sign-out correction to approve · ${u.name}`, `${fmtD(d)} · left at ${fmtT(outT)} · ${type}: ${why}`);
+  REC = ''; flash('ok', `Sent to your coordinator. ${fmtD(d)} counts once they approve it.`); render();
+}
+// Coordinator approves → the sign-out is registered (hours, left-early). Not approved → the day stays unsigned-out and she can try again.
+function decideRecon(id: string, ok: boolean): void {
+  const u = SESSION.get()!; const a = STORE.get('attendance').find((x) => x.id === id); if (!a || !a.recon || a.recon.status !== 'Pending') return;
+  if (!(u.role === 'mod' && STORE.teacher(a.teacher)?.mod === u.name) && !isTop(u)) { flash('err', "Only the teacher's coordinator can approve this."); return; }
+  const recon = { ...a.recon, status: ok ? 'Approved' as const : 'Rejected' as const, by: u.name };
+  STORE.update('attendance', id, ok ? { outTime: a.recon.out, outSchool: a.inSchool, outEarly: earlyMins(a.teacher, a.recon.out!, a.inSchool), recon } : { recon });
+  notify(['teacher:' + a.teacher], `Sign-out correction ${ok ? 'approved' : 'not approved'} · ${fmtD(a.date)}`, ok ? `Left at ${fmtT(a.recon.out)} is now on your attendance.` : `By ${u.name} — talk to them, or send a corrected time.`);
+  flash('ok', ok ? `Approved — ${a.teacher}'s sign-out for ${fmtD(a.date)} is registered.` : 'Not approved — the teacher can send it again.'); render();
+}
+function reconCard(u: User): string {
+  const names = teachersOfMod(u.name).map((t) => t.name);
+  const xs = STORE.get('attendance').filter((a) => a.recon?.status === 'Pending' && names.includes(a.teacher)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!xs.length) return '';
+  return `<h2 class="section-title">Sign-out corrections to approve · ${xs.length}</h2><div class="card list">${xs.map((a) => `<div class="row-item wrap-end"><span class="avatar">${initials(a.teacher)}</span>
+    <span class="row-main"><b>${esc(a.teacher)} · ${fmtD(a.date)}</b><small>Signed in ${fmtT(a.inTime)} · says she left at <b>${fmtT(a.recon!.out)}</b> (${hm(sessMins({ ...a, outTime: a.recon!.out }))})${expectedOut(a.teacher, a.date) ? ` · out time ${expectedOut(a.teacher, a.date)}` : ''}</small>
+      <small>${esc(a.recon!.type)}: “${esc(a.recon!.reason)}”</small></span>
+    <span class="row-end"><button class="btn sm" onclick="decideRecon('${a.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideRecon('${a.id}',false)">${ic('x', 16)}Not approved</button></span></div>`).join('')}</div>`;
 }
 // Shown under a reconciled sign-out wherever check-ins are listed.
-const reconNote = (a: Attendance) => a.recon ? `<br><small class="recon-tag">Reconciled · ${esc(a.recon.type)}: ${esc(a.recon.reason)}</small>` : '';
+const reconNote = (a: Attendance) => !a.recon ? '' : `<br><small class="recon-tag">${a.recon.status === 'Pending' ? `Correction to ${fmtT(a.recon.out)} awaiting coordinator` : a.recon.status === 'Rejected' ? 'Correction not approved' : `Reconciled${a.recon.by ? ' · approved by ' + esc(a.recon.by) : ''}`} · ${esc(a.recon.type)}: ${esc(a.recon.reason)}</small>`;
 function missCard(name: string, month: string, mine: boolean): string {
   const ms = misses(name, month + '-01', lastDayOf(month)); const nIn = ms.filter((m) => m.kind === 'in').length;
   const todayLine = month === todayStr().slice(0, 7) && notInToday([name]).length ? `<div class="notice brand">${ic('clock', 18)}<span>${mine ? "You haven't" : 'Has not'} signed in today yet.</span></div>` : '';
   return `<h2 class="section-title">Sign-in tracker · ${monthName(month)}</h2>${todayLine}<section class="card">
     <div class="card-head"><b>${ms.length ? `${nIn} missed sign-in${nIn === 1 ? '' : 's'} · ${ms.length - nIn} missed sign-out${ms.length - nIn === 1 ? '' : 's'}` : 'Nothing missed'}</b></div>
-    ${ms.length ? `<div class="list">${ms.slice().reverse().map((m) => `<div class="row-item compact wrap-end">${dateChip(m.date)}<span class="row-main"><b>${missLabel(m)}</b><small>${parseD(m.date).toLocaleDateString([], { weekday: 'long' })}${m.kind === 'out' ? ` · signed in ${fmtT(openOn(name, m.date)?.inTime)}` : ''}</small></span><span class="row-end">${mine && m.kind === 'out' && REC !== m.date ? `<button class="btn sm" onclick="openRecon('${m.date}')">${ic('clock', 16)}Reconcile</button>` : badge(m.kind === 'in' ? 'Absent' : 'Not signed out', m.kind === 'in' ? 'red' : 'amber')}</span></div>${mine && REC === m.date ? reconForm(name, m.date) : ''}`).join('')}</div>`
+    ${ms.length ? `<div class="list">${ms.slice().reverse().map((m) => `<div class="row-item compact wrap-end">${dateChip(m.date)}<span class="row-main"><b>${missLabel(m)}</b><small>${parseD(m.date).toLocaleDateString([], { weekday: 'long' })}${m.kind === 'out' ? ` · signed in ${fmtT(openOn(name, m.date)?.inTime)}` : ''}</small></span><span class="row-end">${openOn(name, m.date)?.recon?.status === 'Pending' ? badge('Awaiting coordinator', 'blue') : mine && m.kind === 'out' && REC !== m.date ? `<button class="btn sm" onclick="openRecon('${m.date}')">${ic('clock', 16)}${openOn(name, m.date)?.recon?.status === 'Rejected' ? 'Send again' : 'Reconcile'}</button>` : badge(m.kind === 'in' ? 'Absent' : 'Not signed out', m.kind === 'in' ? 'red' : 'amber')}</span></div>${mine && REC === m.date ? reconForm(name, m.date) : ''}`).join('')}</div>`
       : `<p class="hint">${mine ? 'You signed in and out' : 'Signed in and out'} on every working day this month.</p>`}</section>`;
 }
 // A group's tracker (coordinator: her teachers · leadership: everyone).
@@ -2613,7 +2631,7 @@ function teacherMonthHtml(name: string, month: string): string {
   const covers = STORE.get('assignments').filter((x) => x.teachers.includes(name) && x.from <= to && x.to >= from);
   return rpHead('Monthly summary', profileOf('teacher', name)?.fullName || name, `Teacher · ${schoolsOfTeacher(t).map((s) => schoolLabel(s.name)).join(', ')} · Coordinator ${t.mod}`, month) +
     `<h2>Attendance</h2>${rpKpis([['Working days', a.workdays], ['Present', a.present], ['Late', a.late], ['No sign-in', a.absent], ['No sign-out', a.noOut], ['On leave', a.leave], ['Avg delay (min)', a.avgDelay], ['Hours worked', hm(wh.total)], ['Avg hours / day', hm(wh.perDay)], ['Avg hours / week', hm(wh.perWeek)]])}
-    ${rpTable(['Date', 'In', 'Out', 'Hours', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) + (r.recon ? ` (reconciled · ${r.recon.type}: ${r.recon.reason})` : '') : 'Not signed out', r.outTime ? hm(sessMins(r)) : '', firstIns(recs.filter((x) => x.date === r.date))[0] !== r ? 'Back in' : r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
+    ${rpTable(['Date', 'In', 'Out', 'Hours', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) + (r.recon ? ` (reconciled · ${r.recon.type}: ${r.recon.reason}${r.recon.by ? ' · approved by ' + r.recon.by : ''})` : '') : r.recon?.status === 'Pending' ? 'Correction awaiting coordinator' : 'Not signed out', r.outTime ? hm(sessMins(r)) : '', firstIns(recs.filter((x) => x.date === r.date))[0] !== r ? 'Back in' : r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
     <h2>Classes</h2>${rpKpis([['Lesson parts planned', ss.length], ['Done', c('Done')], ['Carried forward', c('Carried forward') + c('Carry-forward asked')], ['Overdue', c('Overdue')], ['Not due yet', c('This week') + c('Coming up')], ['% done', ss.length ? Math.round((100 * c('Done')) / ss.length) + '%' : '—']])}
     <h2>Modules</h2>${rpKpis([['Completed', mods.filter((m) => m.status === 'Completed').length], ['In progress', mods.filter((m) => m.status === 'In progress').length], ['Not started', mods.filter((m) => m.status === 'Not started').length]])}
     ${rpTable(['Module', 'Status', 'Sessions done'], mods.map((m) => [m.name, m.status, `${m.done} of ${m.sessions}`]), 'No modules scheduled this month.')}
@@ -2668,7 +2686,7 @@ function teacherBook(names: string[], filename: string): void {
     if (start) for (let d = start; d <= today; d = addDays(d, 1)) {
       const st = dayState(n, d, start); const day = recs.filter((x) => x.date === d && x.inTime);
       if (st === 'off' && !day.length) continue;
-      if (day.length) day.forEach((x) => att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), expectedOut(n, d), fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.outTime ? hrs(sessMins(x)) : '', x.inLate, x.outEarly ?? '', x.outOver ?? '', x.overReason || '', x.recon ? `${x.recon.type}: ${x.recon.reason}` : '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]));
+      if (day.length) day.forEach((x) => att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), expectedOut(n, d), fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.outTime ? hrs(sessMins(x)) : '', x.inLate, x.outEarly ?? '', x.outOver ?? '', x.overReason || '', x.recon ? `${x.recon.status === 'Pending' ? 'Awaiting coordinator' : x.recon.status === 'Rejected' ? 'Not approved' : 'Approved' + (x.recon.by ? ' by ' + x.recon.by : '')} · ${x.recon.type}: ${x.recon.reason}${x.recon.out && !x.outTime ? ' · asked ' + fmtT(x.recon.out) : ''}` : '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]));
       else att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), expectedIn(n, d), expectedOut(n, d), '', '', '', '', '', '', '', '', '', '', '']);
     }
     teacherFeedback(n).slice().reverse().forEach((f) => reviews.push([n, f.date, f.mod, schoolName(f.school), f.grade, f.module, f.students, f.score != null ? f.score.toFixed(2) : '', f.rag,

@@ -187,7 +187,7 @@ function reconReminder(): void {
     $st = readJson("$DATA/state.json", ['v' => 0, 'data' => []]); $today = date('Y-m-d'); $who = [];
     foreach (($st['data']['attendance'] ?? []) as $r) {
       $d = (string) ($r['date'] ?? '');
-      if (empty($r['_del']) && !empty($r['inTime']) && empty($r['outTime']) && $d < $today && strpos($d, $m) === 0) $who[$lk((string) $r['teacher'])] = true;
+      if (empty($r['_del']) && !empty($r['inTime']) && empty($r['outTime']) && (($r['recon']['status'] ?? '') !== 'Pending') && $d < $today && strpos($d, $m) === 0) $who[$lk((string) $r['teacher'])] = true;
     }
     if (!$who) return [];
     $to = array_map(fn($n) => 'teacher:' . $n, array_keys($who));
