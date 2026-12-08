@@ -564,6 +564,7 @@ function go(tab) {
     const u = SESSION.get();
     TAB[u.role] = tab;
     SEL = null;
+    CSEL = '';
     PROF = false;
     SCH = '';
     ADDM = false;
@@ -577,8 +578,8 @@ function go(tab) {
 }
 function openTeacher(name) {
     const u = SESSION.get();
-    if (u.role === 'ceo' && !SCH)
-        TAB.ceo = 'teachers'; // from a school page, stay there
+    if (u.role === 'ceo' && !SCH && !CSEL)
+        TAB.ceo = 'teachers'; // from a school or coordinator page, stay there
     SEL = name;
     render();
     entered();
@@ -968,6 +969,7 @@ function tHome(u) {
     return `<p class="eyebrow">${esc(fmtLong(todayStr()).toUpperCase())}</p>` + pageHead(`Hi, ${esc(cap(u.name.split(' ')[0].toLowerCase()))}`) +
         (unreadUpdates(u) ? `<button class="notice brand as-btn" onclick="openOfficial()">${ic('megaphone', 18)}<span><b>${plural(unreadUpdates(u), 'new update')}</b> from Robobox — tap to read</span></button>` : '') +
         (overdueWeeks(u.name).length ? `<button class="notice err as-btn" onclick="go('lessons')">${ic('alert', 18)}<span><b>${plural(overdueWeeks(u.name).length, 'lesson part')} overdue</b> — tick what's done, or ask to carry it forward. Tap to open.</span></button>` : '') +
+        (reconDue(u.name) ? `<button class="notice err as-btn" onclick="go('attendance')">${ic('clock', 18)}<span><b>${plural(reconDue(u.name), 'day')} without a sign-out this month</b> — reconcile before the month ends. Tap to open.</span></button>` : '') +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>You're on approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         covers.map((x) => `<div class="notice brand">${ic('pin', 18)}<span><b>${x.sat ? `Saturday work today at ${esc(schoolLabel(schoolName(x.school)))} · ${x.in}–${x.out}` : `Today you're at ${esc(schoolLabel(schoolName(x.school)))}`}</b>${!x.sat && x.to !== todayStr() ? ` until ${fmtD(x.to)}` : ''} — ${esc(x.reason)} (${esc(x.by)})</span></div>`).join('') +
         (nextCover ? `<div class="notice info">${ic('calendar', 18)}<span>Coming up: ${nextCover.sat ? `<b>Saturday work</b> at <b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> on ${fmtD(nextCover.from)}, ${nextCover.in}–${nextCover.out}` : `<b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> from ${fmtD(nextCover.from)}${nextCover.to !== nextCover.from ? ' to ' + fmtD(nextCover.to) : ''}`} — ${esc(nextCover.reason)}</span></div>` : '') +
@@ -1071,7 +1073,7 @@ function attStatus(u) {
     ${hoursKpis(u.name, prefix)}
     <h2 class="section-title">Check-ins</h2>
     <div class="card flush">${monthRecs.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Delay</th><th>School</th></tr></thead><tbody>
-      ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}${a.outEarly ? `<br><small>${a.outEarly} min early</small>` : ''}${a.outOver ? `<br><small>${a.outOver} min late working</small>` : ''}</td><td class="num">${a.outTime ? hm(sessMins(a)) : '—'}</td><td class="num">${firstIns(monthRecs.filter((x) => x.date === a.date))[0] !== a ? badge('Back in', 'amber') : a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
+      ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}${a.outEarly ? `<br><small>${a.outEarly} min early</small>` : ''}${a.outOver ? `<br><small>${a.outOver} min late working</small>` : ''}${reconNote(a)}</td><td class="num">${a.outTime ? hm(sessMins(a)) : '—'}</td><td class="num">${firstIns(monthRecs.filter((x) => x.date === a.date))[0] !== a ? badge('Back in', 'amber') : a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
         <td>${esc(schoolName(a.inSchool))}${a.outSchool && a.outSchool !== a.inSchool ? ' → ' + esc(schoolName(a.outSchool)) : ''}</td></tr>`).join('')}</tbody></table></div>`
         : empty('clock', 'No check-ins this month', 'Check in from Home when you reach school.')}</div>
     ${missCard(u.name, prefix, true)}${reportCard(u)}`;
@@ -1225,6 +1227,37 @@ function tRequests(u) {
     <h2 class="section-title">My requests</h2>
     <div class="card list">${mine.length ? mine.map((r) => reqItem(r)).join('') : empty('package', 'No requests yet', 'Requests you send appear here with their status.')}</div>`;
 }
+// Where an open request stands. On time (1st–5th): straight to Operations. After the 5th: Parth/Manish approve first, then Operations.
+function reqStage(r) {
+    if (r.fulfilledAt || r.status === 'Fulfilled')
+        return 'Fulfilled';
+    if (r.special && r.status === 'Rejected')
+        return `Late request · not approved${r.decidedBy ? ' by ' + r.decidedBy : ''}`;
+    if (r.special && !r.decidedAt)
+        return 'Late request (after the 5th) · needs approval from Parth or Manish, then fulfilment from Operations';
+    const ops = r.eta ? `fulfilment pending from Operations · expected by ${fmtD(r.eta)}${r.eta < todayStr() ? ' · running late' : ''}` : 'fulfilment pending from Operations · no expected date yet';
+    return `${r.special ? `Late request · approved${r.decidedBy ? ' by ' + r.decidedBy : ''}` : 'Raised on time'} · ${ops}`;
+}
+// Dashboard: open requests split by route, each tile opens its list.
+let REQK = '';
+function setReqk(k) { REQK = REQK === k ? '' : k; render(); }
+function pendingReqsCard(u) {
+    const open = STORE.get('requests').filter((r) => !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected'))
+        .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+    const g = { ontime: open.filter((r) => !r.special), approval: open.filter((r) => r.special && !r.decidedAt), approved: open.filter((r) => r.special && r.decidedAt) };
+    const tile = (k, route, stage, tone) => `<button class="stat tap${REQK === k ? ' on' : ''}" aria-expanded="${REQK === k}" onclick="setReqk('${k}')"><div class="stat-top"><span class="stat-ic ${g[k].length ? tone : ''}">${ic('package', 16)}</span><span class="stat-l">${route}</span></div><div class="stat-n">${g[k].length}</div><small class="stage">${stage}</small></button>`;
+    const rows = (rs) => rs.length ? `<div class="list">${rs.map((r) => {
+        const placed = (r.createdAt || '').slice(0, 10);
+        return `<div class="row-item wrap-end"><span class="avatar">${initials(r.teacher)}</span><span class="row-main"><b>${esc(r.teacher)} · ${esc(r.ref || '')}</b>
+      <small>Raised ${placed ? fmtD(placed) : '—'}${placed ? ` · ${plural(dayDiff(placed, todayStr()), 'day')} ago` : ''} · ${esc(kitLabel(r.project))} · ${esc(reqLines(r).map((l) => `${l.component} ×${l.qty}`).join(', '))}</small>
+      ${r.special ? `<small>Reason for late request: ${esc(r.specialReason || '')}</small>` : ''}<small class="track">${ic('clock', 14)}${esc(reqStage(r))}</small></span>
+      <span class="row-end">${r.special && !r.decidedAt && isTop(u) ? `<button class="btn sm" onclick="decideReq('${r.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideReq('${r.id}',false)">${ic('x', 16)}Reject</button>` : ''}</span></div>`;
+    }).join('')}</div>`
+        : '<p class="hint">Nothing here.</p>';
+    return `<h2 class="section-title">Pending component requests · ${open.length}</h2>
+    <div class="kpis tracker reqs">${tile('ontime', 'Raised on time (1st–5th)', 'Fulfilment pending from Operations', 'blue')}${tile('approval', 'After the 5th', 'Needs approval — late request', 'amber')}${tile('approved', 'After the 5th · approved', 'Fulfilment pending from Operations', 'blue')}</div>
+    ${REQK ? `<section class="card tracker-list">${rows(g[REQK])}</section>` : '<p class="hint">Tap a card to see the requests.</p>'}`;
+}
 function reqTone(st) { return st === 'Fulfilled' ? 'green' : st === 'In progress' ? 'blue' : st === 'Not approved' ? 'red' : 'amber'; }
 function reqItem(r) {
     var _a;
@@ -1233,7 +1266,7 @@ function reqItem(r) {
     const summary = lines.slice(0, 3).map((l) => `${l.component} ×${l.qty}`).join(', ') + (lines.length > 3 ? ` +${lines.length - 3} more` : '');
     const placed = r.createdAt ? r.createdAt.slice(0, 10) : '';
     const track = r.fulfilledAt ? `Fulfilled ${fmtD(r.fulfilledAt)}${placed ? ' · ' + plural(dayDiff(placed, r.fulfilledAt.slice(0, 10)), 'day') : ''}`
-        : r.special && !r.decidedAt ? 'Waiting for approval from Parth or Manish' : r.status === 'Rejected' ? 'Not approved' : r.eta ? `Expected by ${fmtD(r.eta)}${r.eta < todayStr() ? ' · running late' : ''}` : 'Waiting for an expected date from operations';
+        : reqStage(r);
     return `<div class="row-item"><span class="row-ic">${ic('package', 18)}</span><span class="row-main"><b>${esc(r.ref || 'Request')} · ${esc(((_a = kitOf(r.project)) === null || _a === void 0 ? void 0 : _a.id) || r.project)}</b>
     <small>${placed ? 'Placed ' + fmtD(placed) + ' · ' : ''}${esc(summary)}</small>${r.special ? `<small>Special case: ${esc(r.specialReason || '')}${r.decidedBy ? ` · ${r.status === 'Rejected' ? 'not approved' : 'approved'} by ${esc(r.decidedBy)}` : ''}</small>` : ''}
     <small class="track">${ic(r.fulfilledAt ? 'check' : 'clock', 14)}${esc(track)}</small>${r.opsNote ? `<small>Operations: ${esc(r.opsNote)}</small>` : ''}</span>
@@ -2196,6 +2229,20 @@ function coverTodayCard(u, names) {
     return xs.length ? `<h2 class="section-title">School changes today</h2><div class="card list">${xs.map((x) => coverRow(x, false)).join('')}</div>` : '';
 }
 // Performance block (KPIs + visit history with action plans). Coordinators and leadership only —
+// The whole review, point by point: every rating, the must-haves, the coordinator's judgement and notes.
+function reviewPoints(f) {
+    const rv = (v) => v == null || v === '' ? '—' : v === 'na' ? 'N/A' : String(v);
+    const tone = (v) => typeof v === 'number' ? (v >= 4 ? 'g' : v >= 3 ? 'a' : 'r') : '';
+    return `<details class="points"><summary>${ic('clipboard', 16)}See every point</summary>
+    ${CONFIG.pillars.map((p) => `<p class="pt-head">${esc(p.name)}</p>${p.q.map((q) => `<div class="pt"><span>${esc(q[1])}</span><b class="${tone(f.ratings[q[0]])}">${rv(f.ratings[q[0]])}</b></div>`).join('')}`).join('')}
+    <p class="pt-head">Must-haves</p>${CONFIG.critical.map((c) => `<div class="pt"><span>${esc(c[1])}</span><b class="${f.critical[c[0]] === 'No' ? 'r' : f.critical[c[0]] === 'Yes' ? 'g' : ''}">${rv(f.critical[c[0]])}</b></div>`).join('')}
+    <p class="pt-head">Judgement</p>
+    <div class="pt"><span>Can teach independently?</span><b>${esc(f.judgement.independence || '—')}</b></div>
+    <div class="pt"><span>Area to improve</span><b>${esc(f.judgement.improvement || '—')}</b></div>
+    <div class="pt"><span>Action</span><b>${esc(f.judgement.action || '—')}</b></div>
+    ${f.students ? `<div class="pt"><span>Students in class</span><b>${f.students}</b></div>` : ''}${f.safety ? `<div class="pt"><span>Safety concern</span><b class="r">Flagged</b></div>` : ''}
+    ${f.note ? `<p class="pt-note"><b>Observation</b> ${esc(f.note)}</p>` : ''}</details>`;
+}
 // teachers never see scores.
 function perfInner(name) {
     var _a, _b;
@@ -2220,6 +2267,7 @@ function perfInner(name) {
       ${f.grade || f.module ? `<p class="visit-what">${esc(f.grade)}${f.grade && f.module ? ' · ' : ''}${esc(f.module)}</p>` : ''}
       <div class="pillars">${CONFIG.pillars.map((p) => { const v = pillarAvg(f, p.id); return `<span class="pillar ${v == null ? '' : v >= 4 ? 'g' : v >= 3 ? 'a' : 'r'}"><b>${v == null ? '—' : v.toFixed(1)}</b>${esc(p.name)}</span>`; }).join('')}</div>
       ${f.actionPlan ? `<div class="plan">${ic('target', 16)}<div><b>Action plan</b><p>${esc(f.actionPlan)}</p>${f.nextVisit ? `<small>Next visit: ${fmtLong(f.nextVisit)}</small>` : ''}</div></div>` : ''}
+      ${reviewPoints(f)}
     </div>`;
     }).reverse().join(''); // newest visit first
     return `<div class="kpis">
@@ -2283,7 +2331,7 @@ function teacherDetail(u, name) {
     const t = STORE.teacher(name);
     const lv = leaveOn(name);
     const tasks = STORE.get('tasks').filter((x) => x.teacher === name).slice().reverse();
-    return backLink(u.role === 'mod' ? 'My teachers' : SCH && SCH !== '*' ? schoolLabel(schoolName(SCH)) : 'All teachers', 'closeTeacher()') +
+    return backLink(u.role === 'mod' ? 'My teachers' : CSEL ? CSEL : SCH && SCH !== '*' ? schoolLabel(schoolName(SCH)) : 'All teachers', 'closeTeacher()') +
         pageHead(esc(name), esc(schoolsOfTeacher(t).map((s) => s.name).join(', ')) + (u.role === 'ceo' ? ` · Coordinator ${esc(t.mod)}` : '')) +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
@@ -2635,7 +2683,8 @@ function cOverview(u) {
       ${pending.length ? `<button class="btn block${isTop(u) ? '' : ' ghost'}" onclick="go('leave')">${isTop(u) ? 'Review leave' : 'See leave'}</button>` : ''}</section>` : ''}
     ${seesAll(u) ? trackerCard(ts.map((t) => t.name), 'Sign-in tracker · all teachers') : ''}
     ${seesAll(u) ? coordVisitsCard() : ''}
-    <h2 class="section-title">Operations · component requests</h2>${opsKpiCards()}
+    ${pendingReqsCard(u)}
+    <h2 class="section-title">Operations · fulfilment</h2>${opsKpiCards()}
     ${seesAll(u) ? specialReqCard(u) : ''}
     ${backupCard(u)}
     ${eventsCard(u, 'School events · next 2 weeks')}
@@ -2674,7 +2723,7 @@ function cCoords(u) {
             const vs = STORE.get('feedback').filter((f) => f.mod === m);
             const c = ragCounts(teachersOfMod(m));
             const upcoming = STORE.get('plans').filter((p) => p.mod === m && p.status === 'Planned' && p.date >= todayStr()).length;
-            return `<section class="card coord"><div class="coord-head"><span class="avatar lg">${initials(m)}</span><span class="row-main"><b>${esc(m)}</b><small>${teachersOfMod(m).length} teachers · ${schoolsOfMod(m).length} schools</small></span>
+            return `<section class="card coord tap" role="button" tabindex="0" onclick="openCoord('${esc(m)}')" onkeydown="if(event.key==='Enter')openCoord('${esc(m)}')"><div class="coord-head"><span class="avatar lg">${initials(m)}</span><span class="row-main"><b>${esc(m)}</b><small>${teachersOfMod(m).length} teachers · ${schoolsOfMod(m).length} schools</small></span>
         <span class="coord-score"><b>${sc != null ? sc.toFixed(1) : '—'}</b><small>score</small></span></div>
         <div class="mini-stats"><span><b>${visitStats(m).done}/${visitStats(m).target}</b>schools visited</span><span><b>${vs.filter((f) => f.date.startsWith(month)).length}</b>visits this month</span><span><b>${upcoming}</b>planned ahead</span></div>
         ${pctBar(visitStats(m).done, visitStats(m).target)}
@@ -2826,6 +2875,41 @@ function setSchoolCoord(id, mod) {
     render();
 }
 // Leadership: each coordinator's visits this month against the target, and last month's reason if it was missed.
+// Leadership: one coordinator's visits month by month → each school visit → the teachers reviewed → (tap) their page with every point.
+let CSEL = '';
+let CSM = 0;
+function openCoord(m) { CSEL = m; CSM = 0; SEL = null; render(); entered(); }
+function coordDetail(u, m) {
+    const base = new Date();
+    base.setDate(1);
+    base.setMonth(base.getMonth() + CSM);
+    const month = isoLocal(base).slice(0, 7);
+    const v = visitStats(m, month);
+    const fbs = STORE.get('feedback').filter((f) => f.mod === m && f.date.startsWith(month));
+    const cis = STORE.get('modCheckins').filter((c) => c.mod === m && c.date.startsWith(month));
+    // One entry per school visit (date + school): its check-in, if any, and the reviews written there.
+    const keys = Array.from(new Set([...cis.map((c) => c.date + '|' + c.school), ...fbs.map((f) => f.date + '|' + f.school)])).sort().reverse();
+    const sc = fbs.filter((f) => f.score != null);
+    const avg = sc.length ? (sc.reduce((a, f) => a + f.score, 0) / sc.length).toFixed(1) : '—';
+    const teachers = new Set(fbs.map((f) => f.teacher));
+    return backLink(TAB.ceo === 'coords' ? 'Coordinators' : 'Overview', "CSEL='';render();entered()") +
+        pageHead(esc(m), `Coordinator · ${plural(schoolsOfMod(m).length, 'school')} · ${plural(teachersOfMod(m).length, 'teacher')}`) +
+        `<section class="card week-nav"><button class="icon-btn" aria-label="Previous month" onclick="CSM--;render()">${ic('chevL')}</button><div><b>${monthName(month)}</b><small>${plural(keys.length, 'school visit')}</small></div>
+      <button class="icon-btn" aria-label="Next month" onclick="CSM++;render()"${CSM >= 0 ? ' disabled' : ''}>${ic('chevR')}</button></section>
+    <div class="kpis">${kpi('Schools visited', `${v.done}<small> of ${v.target}</small>`, 'home')}${kpi('Reviews', fbs.length, 'clipboard')}${kpi('Teachers reviewed', teachers.size, 'users')}${kpi('Avg score', avg, 'target')}</div>
+    ${notVisited(m, month).map((p) => `<div class="notice info">${ic('alert', 18)}<span>Not visited <b>${esc(schoolLabel(schoolName(p.school)))}</b> · ${fmtD(p.date)} — ${esc(p.reason || '')}</span></div>`).join('')}
+    <h2 class="section-title">Visits · newest first</h2>
+    ${keys.length ? keys.map((k) => {
+            const [d, s] = k.split('|');
+            const c = cis.filter((x) => x.date === d && x.school === s).sort((a, b) => a.at.localeCompare(b.at))[0];
+            const rs = fbs.filter((f) => f.date === d && f.school === s);
+            return `<section class="card cvisit"><div class="card-head"><span class="row-main"><b>${esc(schoolLabel(schoolName(s)))}</b><small>${fmtLong(d)}${c ? ` · reached ${fmtT(c.at)}${c.outAt ? ` · left ${fmtT(c.outAt)} (${stayText(c)})` : ''}` : ' · no check-in'}</small></span>${badge(plural(rs.length, 'review'), rs.length ? 'blue' : 'neutral')}</div>
+        ${rs.length ? `<div class="list">${rs.map((f) => `<button class="row-item tap" onclick="openTeacher('${esc(f.teacher)}')"><span class="avatar">${initials(f.teacher)}</span>
+          <span class="row-main"><b>${esc(f.teacher)}</b><small>${esc([f.grade, f.module].filter(Boolean).join(' · ') || 'Class observed')}</small></span>
+          <span class="row-end"><span class="score">${f.score != null ? f.score.toFixed(1) : '—'}</span>${ragPill(f.rag)}${ic('chevR', 18)}</span></button>`).join('')}</div>` : '<p class="hint">Checked in, no review written.</p>'}</section>`;
+        }).join('')
+            : `<div class="card">${empty('pin', 'No visits this month', `${esc(m)} hasn't checked in at a school in ${monthName(month)}.`)}</div>`}`;
+}
 function coordVisitsCard() {
     const month = todayStr().slice(0, 7), prev = prevMonth(month);
     return `<h2 class="section-title">Coordinator visits · ${monthName(month)}</h2><section class="card">${STORE.get('moderators').map((m) => {
@@ -2833,9 +2917,9 @@ function coordVisitsCard() {
         const pv = visitStats(m, prev);
         const r = reasonFor(m, prev);
         const missedLast = prev >= CONFIG.visitsFrom && (r ? r.done < r.target : pv.done < pv.target);
-        return `<div class="prog"><div class="prog-top"><b>${esc(m)}</b><span>${v.done}/${v.target} schools · ${plural(v.visits, 'visit')} · ${v.planned} planned</span></div>${pctBar(v.done, v.target)}
+        return `<button class="prog tap" onclick="openCoord('${esc(m)}')"><div class="prog-top"><b>${esc(m)}</b><span>${v.done}/${v.target} schools · ${plural(v.visits, 'visit')} · ${v.planned} planned</span>${ic('chevR', 16)}</div>${pctBar(v.done, v.target)}
       ${notVisited(m, month).map((p) => `<p class="hint">${ic('alert', 14)} Not visited ${esc(schoolLabel(schoolName(p.school)))} · ${fmtD(p.date)} — ${esc(p.reason || '')}</p>`).join('')}
-      ${missedLast ? `<p class="hint">${monthName(prev)}: ${r ? `${r.done}/${r.target} — reason: ${esc(r.reason)}` : `${pv.done}/${pv.target} — <b>no reason given yet</b>`}</p>` : ''}</div>`;
+      ${missedLast ? `<p class="hint">${monthName(prev)}: ${r ? `${r.done}/${r.target} — reason: ${esc(r.reason)}` : `${pv.done}/${pv.target} — <b>no reason given yet</b>`}</p>` : ''}</button>`;
     }).join('') || empty('briefcase', 'No coordinators yet')}</section>`;
 }
 // Coordinator: this month's visits; on the last day, or when last month fell short, a reason is required.
@@ -3210,13 +3294,67 @@ function lastWorkday() { let d = addDays(todayStr(), -1); for (let i = 0; i < 10
     d = addDays(d, -1); return d; }
 const missLabel = (m) => m.kind === 'in' ? 'No sign-in' : 'No sign-out';
 // One person's misses in a month (teacher's attendance, and the teacher page for coordinators and leadership).
+// Reconciling a missed sign-out: the time she left, why it wasn't recorded (a fixed choice) and a sentence about it.
+let REC = '';
+// From the 25th, Home reminds a teacher of this month's days with no sign-out (a push goes out the same day, from the server).
+const reconDue = (name) => Number(todayStr().slice(8)) >= 25 ? misses(name, todayStr().slice(0, 7) + '-01', todayStr()).filter((m) => m.kind === 'out').length : 0;
+const RECON_TYPES = ['Forgot to sign out', 'Network issue'];
+const openOn = (name, d) => teacherAtt(name).filter((a) => a.date === d && a.inTime && !a.outTime).sort((a, b) => b.inTime.localeCompare(a.inTime))[0];
+function openRecon(d) { REC = d; render(); setTimeout(() => { var _a; return (_a = $('rcTime')) === null || _a === void 0 ? void 0 : _a.focus(); }, 0); }
+function reconForm(name, d) {
+    const a = openOn(name, d);
+    const exp = expectedOut(name, d);
+    return `<section class="recon-form"><b>Sign-out for ${fmtLong(d)}</b><small class="hint">You signed in at ${fmtT(a === null || a === void 0 ? void 0 : a.inTime)}${exp ? ` · your out time is ${exp}` : ''}.</small>
+    <label class="field-l" for="rcTime">Time you left</label><input type="time" id="rcTime" value="${exp || ''}">
+    <label class="field-l" for="rcType">Why wasn't it recorded?</label><select id="rcType"><option value="">Choose…</option>${RECON_TYPES.map((t) => `<option>${t}</option>`).join('')}</select>
+    <label class="field-l" for="rcWhy">Tell us what happened <span class="req-tag">Required</span></label><textarea id="rcWhy" rows="2" placeholder="e.g. Left in a hurry for a parent meeting and the app didn't load"></textarea>
+    <p class="err" id="rcErr" role="alert"></p>
+    <div class="btn-row"><button class="btn sm" onclick="saveRecon('${d}')">${ic('check', 16)}Save sign-out</button><button class="btn ghost sm" onclick="REC='';render()">Cancel</button></div></section>`;
+}
+function saveRecon(d) {
+    const u = SESSION.get();
+    const a = openOn(u.name, d);
+    if (!a) {
+        REC = '';
+        render();
+        return;
+    }
+    const tm = $('rcTime').value;
+    const type = $('rcType').value;
+    const why = $('rcWhy').value.trim();
+    if (!tm) {
+        setErr('rcErr', 'Enter the time you left.');
+        return;
+    }
+    if (!type) {
+        setErr('rcErr', 'Choose why it wasn\'t recorded.');
+        return;
+    }
+    if (why.length < 5) {
+        setErr('rcErr', 'Add a short reason — a sentence is enough.');
+        return;
+    }
+    const out = new Date(`${d}T${tm}:00`);
+    if (out.getTime() <= new Date(a.inTime).getTime()) {
+        setErr('rcErr', `The time you left must be after you signed in (${fmtT(a.inTime)}).`);
+        return;
+    }
+    const outT = out.toISOString();
+    STORE.update('attendance', a.id, { outTime: outT, outSchool: a.inSchool, outEarly: earlyMins(u.name, outT, a.inSchool), recon: { type, reason: why, at: new Date().toISOString() } });
+    notify([modKey(u.name)], `${u.name} reconciled a sign-out`, `${fmtD(d)} · left at ${fmtT(outT)} · ${type}: ${why}`);
+    REC = '';
+    flash('ok', `Sign-out for ${fmtD(d)} saved · ${hm(sessMins({ ...a, outTime: outT }))} that day.`);
+    render();
+}
+// Shown under a reconciled sign-out wherever check-ins are listed.
+const reconNote = (a) => a.recon ? `<br><small class="recon-tag">Reconciled · ${esc(a.recon.type)}: ${esc(a.recon.reason)}</small>` : '';
 function missCard(name, month, mine) {
     const ms = misses(name, month + '-01', lastDayOf(month));
     const nIn = ms.filter((m) => m.kind === 'in').length;
     const todayLine = month === todayStr().slice(0, 7) && notInToday([name]).length ? `<div class="notice brand">${ic('clock', 18)}<span>${mine ? "You haven't" : 'Has not'} signed in today yet.</span></div>` : '';
     return `<h2 class="section-title">Sign-in tracker · ${monthName(month)}</h2>${todayLine}<section class="card">
     <div class="card-head"><b>${ms.length ? `${nIn} missed sign-in${nIn === 1 ? '' : 's'} · ${ms.length - nIn} missed sign-out${ms.length - nIn === 1 ? '' : 's'}` : 'Nothing missed'}</b></div>
-    ${ms.length ? `<div class="list">${ms.slice().reverse().map((m) => `<div class="row-item compact">${dateChip(m.date)}<span class="row-main"><b>${missLabel(m)}</b><small>${parseD(m.date).toLocaleDateString([], { weekday: 'long' })}</small></span><span class="row-end">${badge(m.kind === 'in' ? 'Absent' : 'Not signed out', m.kind === 'in' ? 'red' : 'amber')}</span></div>`).join('')}</div>`
+    ${ms.length ? `<div class="list">${ms.slice().reverse().map((m) => { var _a; return `<div class="row-item compact wrap-end">${dateChip(m.date)}<span class="row-main"><b>${missLabel(m)}</b><small>${parseD(m.date).toLocaleDateString([], { weekday: 'long' })}${m.kind === 'out' ? ` · signed in ${fmtT((_a = openOn(name, m.date)) === null || _a === void 0 ? void 0 : _a.inTime)}` : ''}</small></span><span class="row-end">${mine && m.kind === 'out' && REC !== m.date ? `<button class="btn sm" onclick="openRecon('${m.date}')">${ic('clock', 16)}Reconcile</button>` : badge(m.kind === 'in' ? 'Absent' : 'Not signed out', m.kind === 'in' ? 'red' : 'amber')}</span></div>${mine && REC === m.date ? reconForm(name, m.date) : ''}`; }).join('')}</div>`
         : `<p class="hint">${mine ? 'You signed in and out' : 'Signed in and out'} on every working day this month.</p>`}</section>`;
 }
 // A group's tracker (coordinator: her teachers · leadership: everyone).
@@ -3229,14 +3367,19 @@ function trackerCard(names, title) {
     const notOut = names.filter((n) => teacherAtt(n).some((a) => a.date === lw && a.inTime && !a.outTime));
     const rows = names.map((n) => { const ms = misses(n, month + '-01', lastDayOf(month)); return { n, i: ms.filter((m) => m.kind === 'in').length, o: ms.filter((m) => m.kind === 'out').length }; })
         .filter((r) => r.i + r.o).sort((a, b) => b.i + b.o - (a.i + a.o));
-    const who = (ns) => ns.length ? `<div class="name-chips">${ns.map((n) => `<button class="chip sm" onclick="openTeacher('${esc(n)}')">${esc(n)}</button>`).join('')}</div>` : '<p class="hint">Everyone.</p>';
-    return `<h2 class="section-title">${title}</h2><section class="card">
-    <div class="card-head"><b>${ic('clock', 18)} Not signed in today</b><span class="muted">${notIn.length} of ${names.length}</span></div>${notIn.length ? who(notIn) : '<p class="hint">Everyone due today has signed in.</p>'}
-    <div class="card-head"><b>${ic('logout', 18)} No sign-out · ${fmtD(lw)}</b><span class="muted">${notOut.length}</span></div>${notOut.length ? who(notOut) : '<p class="hint">Everyone signed out.</p>'}
-    ${rows.length ? `<div class="card-head"><b>${monthName(month)} so far</b></div><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">No sign-in</th><th class="num">No sign-out</th></tr></thead><tbody>
-      ${rows.slice(0, 15).map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.i}</td><td class="num">${r.o}</td></tr>`).join('')}</tbody></table></div>${rows.length > 15 ? `<p class="hint">+${rows.length - 15} more in the Excel download.</p>` : ''}` : ''}
-  </section>`;
+    const inToday = names.filter((n) => teacherAtt(n).some((a) => a.date === todayStr() && a.inTime));
+    const who = (ns, none) => ns.length ? `<div class="list">${ns.map((n) => `<button class="row-item tap compact" onclick="openTeacher('${esc(n)}')"><span class="avatar">${initials(n)}</span><span class="row-main"><b>${esc(n)}</b></span>${ic('chevR', 18)}</button>`).join('')}</div>` : `<p class="hint">${none}</p>`;
+    const tile = (k, label, n, icon, tone = '') => `<button class="stat tap${TRK === k ? ' on' : ''}" aria-expanded="${TRK === k}" onclick="setTrk('${k}')"><div class="stat-top"><span class="stat-ic ${tone}">${ic(icon, 16)}</span><span class="stat-l">${label}</span></div><div class="stat-n">${n}</div></button>`;
+    const list = TRK === 'in' ? who(inToday, 'Nobody has signed in yet today.') : TRK === 'notin' ? who(notIn, 'Everyone due today has signed in.') : TRK === 'out' ? who(notOut, 'Everyone signed out.')
+        : TRK === 'month' ? (rows.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">No sign-in</th><th class="num">No sign-out</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.i}</td><td class="num">${r.o}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">Nothing missed this month.</p>') : '';
+    return `<h2 class="section-title">${title}</h2>
+    <div class="kpis tracker">${tile('in', 'Signed in today', `${inToday.length}<small> of ${names.length}</small>`, 'check', 'green')}${tile('notin', 'Not signed in', notIn.length, 'clock', notIn.length ? 'amber' : '')}
+      ${tile('out', `No sign-out · ${fmtD(lw)}`, notOut.length, 'logout', notOut.length ? 'amber' : '')}${tile('month', `Missed in ${monthName(month).split(' ')[0]}`, `${rows.length}<small> teachers</small>`, 'calendar', rows.length ? 'red' : '')}</div>
+    ${list ? `<section class="card tracker-list">${list}</section>` : '<p class="hint">Tap a card to see who.</p>'}`;
 }
+let TRK = '';
+function setTrk(k) { TRK = TRK === k ? '' : k; render(); }
 /* ---- lesson progress workbook: month by month, every part, with reasons (teacher: own · coordinator: her teachers · leadership: all) ---- */
 function lessonProgressBook(names, filename) {
     const m1 = todayStr().slice(0, 7);
@@ -3351,7 +3494,7 @@ function teacherMonthHtml(name, month) {
     const covers = STORE.get('assignments').filter((x) => x.teachers.includes(name) && x.from <= to && x.to >= from);
     return rpHead('Monthly summary', ((_a = profileOf('teacher', name)) === null || _a === void 0 ? void 0 : _a.fullName) || name, `Teacher · ${schoolsOfTeacher(t).map((s) => schoolLabel(s.name)).join(', ')} · Coordinator ${t.mod}`, month) +
         `<h2>Attendance</h2>${rpKpis([['Working days', a.workdays], ['Present', a.present], ['Late', a.late], ['No sign-in', a.absent], ['No sign-out', a.noOut], ['On leave', a.leave], ['Avg delay (min)', a.avgDelay], ['Hours worked', hm(wh.total)], ['Avg hours / day', hm(wh.perDay)], ['Avg hours / week', hm(wh.perWeek)]])}
-    ${rpTable(['Date', 'In', 'Out', 'Hours', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) : 'Not signed out', r.outTime ? hm(sessMins(r)) : '', firstIns(recs.filter((x) => x.date === r.date))[0] !== r ? 'Back in' : r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
+    ${rpTable(['Date', 'In', 'Out', 'Hours', 'Delay', 'School'], recs.map((r) => [fmtD(r.date), fmtT(r.inTime), r.outTime ? fmtT(r.outTime) + (r.recon ? ` (reconciled · ${r.recon.type}: ${r.recon.reason})` : '') : 'Not signed out', r.outTime ? hm(sessMins(r)) : '', firstIns(recs.filter((x) => x.date === r.date))[0] !== r ? 'Back in' : r.inLate ? r.inLate + ' min' : 'On time', schoolLabel(schoolName(r.inSchool))]), 'No check-ins this month.')}
     <h2>Classes</h2>${rpKpis([['Lesson parts planned', ss.length], ['Done', c('Done')], ['Carried forward', c('Carried forward') + c('Carry-forward asked')], ['Overdue', c('Overdue')], ['Not due yet', c('This week') + c('Coming up')], ['% done', ss.length ? Math.round((100 * c('Done')) / ss.length) + '%' : '—']])}
     <h2>Modules</h2>${rpKpis([['Completed', mods.filter((m) => m.status === 'Completed').length], ['In progress', mods.filter((m) => m.status === 'In progress').length], ['Not started', mods.filter((m) => m.status === 'Not started').length]])}
     ${rpTable(['Module', 'Status', 'Sessions done'], mods.map((m) => [m.name, m.status, `${m.done} of ${m.sessions}`]), 'No modules scheduled this month.')}
@@ -3393,7 +3536,7 @@ function teacherBook(names, filename) {
             'Visits', 'Avg score', 'Latest RAG', 'Growth', 'Avg delay (min)', `Present (${monthName(month)})`, `No sign-in (${monthName(month)})`, `No sign-out (${monthName(month)})`, `Hours worked (${monthName(month)})`, `Avg hours / day (${monthName(month)})`, `Avg hours / week (${monthName(month)})`, 'Open requests']];
     const lessons = [['Teacher', 'Week starting', 'Week', 'Std', 'Module', 'Part', 'Lesson', 'Status', 'Reason', 'Done at']];
     const modules = [['Teacher', 'Module', 'Lesson parts', 'Done', 'Status']];
-    const att = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Hours', 'Late (min)', 'Left early (min)', 'Worked late (min)', 'Why late', 'School in', 'School out', 'Distance in (m)']];
+    const att = [['Teacher', 'Date', 'Day', 'Status', 'Expected in', 'Expected out', 'In', 'Out', 'Hours', 'Late (min)', 'Left early (min)', 'Worked late (min)', 'Why late', 'Reconciled sign-out', 'School in', 'School out', 'Distance in (m)']];
     const reviews = [['Teacher', 'Date', 'Coordinator', 'School', 'Standards', 'Lesson / topic', 'Students', 'Score', 'RAG', 'Independent?', 'Improvement area', 'Action', 'Observation', 'Action plan', 'Next visit', ...qids, ...CONFIG.critical.map((c) => c[0])]];
     const leave = [['Teacher', 'Type', 'From', 'To', 'Reason', 'Status', 'Decided by']];
     const reqs = [['Teacher', 'Ref', 'Placed', 'School', 'Project', 'Components', 'Status', 'Special case', 'Special reason', 'Decided by', 'Expected', 'Fulfilled']];
@@ -3426,9 +3569,9 @@ function teacherBook(names, filename) {
                 if (st === 'off' && !day.length)
                     continue;
                 if (day.length)
-                    day.forEach((x) => { var _a, _b; return att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), expectedOut(n, d), fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.outTime ? hrs(sessMins(x)) : '', x.inLate, (_a = x.outEarly) !== null && _a !== void 0 ? _a : '', (_b = x.outOver) !== null && _b !== void 0 ? _b : '', x.overReason || '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]); });
+                    day.forEach((x) => { var _a, _b; return att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), x.outTime ? (x.inLate ? 'Late' : 'Present') : d < today ? 'No sign-out' : 'Signed in', expectedIn(n, d), expectedOut(n, d), fmtT(x.inTime), x.outTime ? fmtT(x.outTime) : '', x.outTime ? hrs(sessMins(x)) : '', x.inLate, (_a = x.outEarly) !== null && _a !== void 0 ? _a : '', (_b = x.outOver) !== null && _b !== void 0 ? _b : '', x.overReason || '', x.recon ? `${x.recon.type}: ${x.recon.reason}` : '', schoolName(x.inSchool), x.outSchool ? schoolName(x.outSchool) : '', x.inDist]); });
                 else
-                    att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), expectedIn(n, d), expectedOut(n, d), '', '', '', '', '', '', '', '', '', '']);
+                    att.push([n, d, parseD(d).toLocaleDateString([], { weekday: 'short' }), st === 'absent' ? 'No sign-in' : DAY_LABEL[st] || (d === today ? 'Not signed in yet' : ''), expectedIn(n, d), expectedOut(n, d), '', '', '', '', '', '', '', '', '', '', '']);
             }
         teacherFeedback(n).slice().reverse().forEach((f) => reviews.push([n, f.date, f.mod, schoolName(f.school), f.grade, f.module, f.students, f.score != null ? f.score.toFixed(2) : '', f.rag,
             f.judgement.independence, f.judgement.improvement, f.judgement.action, f.note, f.actionPlan || '', f.nextVisit || '', ...qids.map((q) => { var _a; return (_a = f.ratings[q]) !== null && _a !== void 0 ? _a : ''; }), ...CONFIG.critical.map((c) => f.critical[c[0]] || '')]));
@@ -3465,12 +3608,8 @@ function specialReqCard(u) {
     const sp = STORE.get('requests').filter((r) => r.special).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     if (!sp.length)
         return '';
-    const waiting = sp.filter((r) => reqStatus(r) === 'Awaiting approval');
     const months = Array.from(new Set(sp.map((r) => (r.createdAt || '').slice(0, 7)))).filter(Boolean).slice(0, 6);
     return `<h2 class="section-title">Special component requests</h2>
-    ${waiting.length ? `<div class="card list">${waiting.map((r) => `<div class="row-item wrap-end"><span class="avatar">${initials(r.teacher)}</span><span class="row-main"><b>${esc(r.teacher)} · ${esc(r.ref || '')}</b>
-      <small>${fmtD((r.createdAt || '').slice(0, 10))} · ${esc(kitLabel(r.project))} · ${esc(reqLines(r).map((l) => `${l.component} ×${l.qty}`).join(', '))}</small><small>Reason: ${esc(r.specialReason || '')}</small></span>
-      <span class="row-end">${isTop(u) ? `<button class="btn sm" onclick="decideReq('${r.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideReq('${r.id}',false)">${ic('x', 16)}Reject</button>` : badge('Awaiting approval', 'amber')}</span></div>`).join('')}</div>` : ''}
     <section class="card"><div class="card-head"><b>Asked after the 5th, by month</b></div><div class="table-wrap"><table class="tbl"><thead><tr><th>Month</th><th class="num">Asked</th><th class="num">Approved</th><th class="num">Fulfilled</th><th>Teachers</th></tr></thead><tbody>
       ${months.map((m) => {
         const rs = sp.filter((r) => (r.createdAt || '').startsWith(m));
@@ -4103,9 +4242,9 @@ const VIEWS = {
     'teacher:home': tHome, 'teacher:lessons': tLessons, 'teacher:att': tAttendance, 'teacher:req': tRequests, 'teacher:upd': updatesView,
     'mod:teachers': (u) => ADDM ? memberForm(u) : MODV ? modulesView(u) : ASG ? assignForm(u) : SEL ? teacherDetail(u, SEL) : mTeachers(u), 'mod:visit': (u) => VISIT ? mForm() : mVisit(u),
     'mod:cal': mCalendar, 'mod:leave': mLeave, 'mod:upd': updatesView,
-    'ceo:overview': (u) => SEL ? teacherDetail(u, SEL) : SCH === '*' ? schoolsList(u) : SCH ? schoolDetail(u, SCH) : cOverview(u),
+    'ceo:overview': (u) => SEL ? teacherDetail(u, SEL) : CSEL ? coordDetail(u, CSEL) : SCH === '*' ? schoolsList(u) : SCH ? schoolDetail(u, SCH) : cOverview(u),
     'ceo:teachers': (u) => ADDM && isTop(u) ? memberForm(u) : MODV && canModules(u) ? modulesView(u) : ASG && isTop(u) ? assignForm(u) : SEL ? teacherDetail(u, SEL) : cTeachers(u),
-    'ceo:coords': cCoords, 'ceo:leave': cLeave, 'ceo:upd': updatesView,
+    'ceo:coords': (u) => SEL ? teacherDetail(u, SEL) : CSEL ? coordDetail(u, CSEL) : cCoords(u), 'ceo:leave': cLeave, 'ceo:upd': updatesView,
     'ops:req': opsRequests, 'ops:upd': updatesView, 'hr:upd': updatesView,
 };
 // Start-up: find the server (hosted site) or stay on-device (preview), then draw and keep in step.

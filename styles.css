@@ -891,3 +891,34 @@ h2+.lp-card,.section-title+.lp-card{background:var(--surface);border:1px solid v
 .cp-line{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;margin:0;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
 .cp-line span{grid-column:2}
 .cp-line.muted{color:var(--muted)}
+/* sign-in tracker tiles (tap to open the list) */
+.kpis.tracker{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kpis.tracker .stat.on{outline:2px solid var(--brand);outline-offset:-2px}
+.kpis.tracker .stat-n small{font-size:13px;font-weight:600;color:var(--muted)}
+.tracker-list{padding-top:6px;padding-bottom:6px}
+/* reconcile a missed sign-out */
+.recon-form{display:flex;flex-direction:column;gap:2px;padding:12px;margin:0 0 10px;border-radius:14px;background:var(--sunken)}
+.recon-form .btn-row{margin-top:8px}
+.recon-tag{color:var(--amber)}
+/* coordinator drill-down */
+button.prog{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:10px 0;cursor:pointer;border-bottom:1px solid var(--line-2)}
+button.prog:last-child{border-bottom:0}
+button.prog .prog-top .i{vertical-align:middle;color:var(--muted)}
+.card.coord.tap{cursor:pointer}
+.cvisit .card-head{align-items:flex-start}
+/* every point of a review */
+details.points{margin-top:10px;border-top:1px dashed var(--line-2);padding-top:8px}
+details.points summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align-items:center;color:var(--ink-2)}
+.pt-head{margin:12px 0 4px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.pt{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line-2);font-size:14px}
+.pt b{flex:none;min-width:34px;text-align:right}.pt b.g{color:var(--green)}.pt b.a{color:var(--amber)}.pt b.r{color:var(--red)}
+.pt-note{margin:10px 0 0;font-size:14px}
+.kpis.reqs{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpis.reqs .stat{padding:14px 12px}
+.kpis.reqs .stat-top .stat-ic{display:none}
+.kpis.reqs .stat-l{font-size:12px}
+.kpis.reqs .stage{display:block;font-size:11.5px;line-height:1.3;color:var(--muted);margin-top:2px}
+@media (max-width:420px){.kpis.reqs .stat-n{font-size:26px}}
+button.prog .prog-top{display:flex;align-items:center;gap:8px}
+button.prog .prog-top span{margin-left:auto;text-align:right}
+button.prog .prog-top>.i{flex:none}

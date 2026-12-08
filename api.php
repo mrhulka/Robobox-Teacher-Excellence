@@ -177,6 +177,32 @@ function sendPushes(array $endpoints): array { // → endpoints the push service
 
 if ($a === 'vapid') out(200, ['key' => vapid()[1]]);
 
+// From the 25th, once a month: teachers with a day this month that has no sign-out get a push to reconcile it.
+// Runs on the first request of any phone that day, so no cron job is needed. A flag file stops repeats.
+function reconReminder(): void {
+  global $DATA, $lk; if ((int) date('j') < 25) return; $m = date('Y-m'); $flag = "$DATA/recon-$m";
+  if (is_file($flag)) return;
+  $eps = locked(function () use ($flag, $m, $lk) {
+    global $DATA; if (is_file($flag)) return []; touch($flag);
+    $st = readJson("$DATA/state.json", ['v' => 0, 'data' => []]); $today = date('Y-m-d'); $who = [];
+    foreach (($st['data']['attendance'] ?? []) as $r) {
+      $d = (string) ($r['date'] ?? '');
+      if (empty($r['_del']) && !empty($r['inTime']) && empty($r['outTime']) && $d < $today && strpos($d, $m) === 0) $who[$lk((string) $r['teacher'])] = true;
+    }
+    if (!$who) return [];
+    $to = array_map(fn($n) => 'teacher:' . $n, array_keys($who));
+    $notes = readJson("$DATA/notes.json", []);
+    $notes[] = ['id' => bin2hex(random_bytes(6)), 't' => microtime(true), 'to' => $to, 'title' => 'Reconcile your sign-outs', 'body' => "Some days this month have no sign-out. Open Attendance and add the time you left before the month ends."];
+    writeJson("$DATA/notes.json", array_slice($notes, -500));
+    $eps = []; foreach (readJson("$DATA/subs.json", []) as $ep => $sub) if (in_array($sub['key'], $to, true)) $eps[] = $ep;
+    return $eps;
+  });
+  if (!$eps) return;
+  $gone = sendPushes($eps);
+  if ($gone) locked(function () use ($gone) { global $DATA; $subs = readJson("$DATA/subs.json", []); foreach ($gone as $g) unset($subs[$g]); writeJson("$DATA/subs.json", $subs); });
+}
+reconReminder();
+
 // The service worker, woken by a push, asks which notes it was for. The endpoint is the subscription's secret.
 if ($a === 'inbox' && $method === 'POST') {
   $ep = (string) (body()['endpoint'] ?? '');
