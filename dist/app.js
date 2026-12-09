@@ -1241,8 +1241,8 @@ function reqStage(r) {
 // Dashboard: open requests split by route, each tile opens its list.
 let REQK = '';
 function setReqk(k) { REQK = REQK === k ? '' : k; render(); }
-function pendingReqsCard(u) {
-    const open = STORE.get('requests').filter((r) => !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected'))
+function pendingReqsCard(u, names) {
+    const open = STORE.get('requests').filter((r) => (!names || names.includes(r.teacher)) && !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected'))
         .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
     const g = { ontime: open.filter((r) => !r.special), approval: open.filter((r) => r.special && !r.decidedAt), approved: open.filter((r) => r.special && r.decidedAt) };
     const tile = (k, route, stage, tone) => `<button class="stat tap${REQK === k ? ' on' : ''}" aria-expanded="${REQK === k}" onclick="setReqk('${k}')"><div class="stat-top"><span class="stat-ic ${g[k].length ? tone : ''}">${ic('package', 16)}</span><span class="stat-l">${route}</span></div><div class="stat-n">${g[k].length}</div><small class="stage">${stage}</small></button>`;
@@ -2206,6 +2206,7 @@ function mTeachers(u) {
     const ts = teachersOfMod(u.name);
     const names = ts.map((t) => t.name);
     const today = todayStr();
+    const reqs = pendingReqsCard(u, names);
     const away = STORE.get('leaves').filter((l) => names.includes(l.teacher) && l.status === 'Approved' && l.to >= today).sort((a, b) => a.from.localeCompare(b.from));
     const pending = STORE.get('leaves').filter((l) => names.includes(l.teacher) && l.status === 'Pending');
     const leaveCard = (away.length || pending.length) ? `<section class="card">
@@ -2214,7 +2215,7 @@ function mTeachers(u) {
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
     return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
-        visitTargetCard(u) + timingsCard(u) + reconCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
+        visitTargetCard(u) + timingsCard(u) + reconCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + reqs + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
         `<div class="card list" id="tList">${ts.map((t) => {
             const rag = teacherRag(t.name);
             const lv = leaveOn(t.name);
@@ -4175,11 +4176,28 @@ document.addEventListener('keydown', (e) => { var _a; if (MENU && e.key === 'Esc
     render();
     (_a = document.querySelector('.user-chip')) === null || _a === void 0 ? void 0 : _a.focus();
 } });
+/* ---- Organisation: Parth > Manish > coordinators > teachers (Parth, Manish, Sajesh) ---- */
+const seesOrg = (u) => { var _a; return isTop(u) || !!((_a = leaderOf(u.name)) === null || _a === void 0 ? void 0 : _a.tester); };
+function orgView() {
+    const real = (n) => !TEST_NAMES.includes(n);
+    const node = (role, name, title, where, cls = '') => `<div class="org-node ${cls}">${face(role, name, 'org-face')}<b>${esc(name)}</b><small>${esc(title)}</small>${where ? `<small class="org-where">${esc(where)}</small>` : ''}</div>`;
+    const lead = (n) => { const l = leaderOf(n); return l ? node('ceo', n, l.title || 'Leadership', 'All schools', 'lead') : ''; };
+    const mods = STORE.get('moderators').filter(real);
+    return pageHead('Organisation', 'Who reports to whom. Tap a coordinator to see their teachers.') +
+        `<div class="org">${lead('Parth')}<span class="org-line"></span>${lead('Manish')}<span class="org-line"></span>
+      <p class="org-tier">Coordinators · ${mods.length}</p>
+      <div class="org-mods">${mods.map((m) => {
+            const ts = teachersOfMod(m).filter((t) => real(t.name));
+            return `<details class="org-group"><summary>${node('mod', m, 'Coordinator', schoolsOfMod(m).map((x) => schoolLabel(x.name)).join(', '))}<span class="org-count">${plural(ts.length, 'teacher')} ${ic('chevR', 14)}</span></summary>
+          <div class="org-teachers">${ts.map((t) => node('teacher', t.name, 'Teacher', schoolsOfTeacher(t).map((x) => schoolLabel(x.name)).join(', '))).join('') || '<p class="hint">No teachers yet.</p>'}</div></details>`;
+        }).join('')}</div></div>`;
+}
 function menuItems(u) {
     return [['lessonplan', 'Lesson Plan', 'book'], ['settings', 'Settings', 'shield'],
         ...(u.role === 'teacher' ? [['timings', 'School Timings', 'clock']] : []),
         ...(u.role === 'mod' || isTop(u) ? [['sat', 'Assign Saturday work', 'calendar'], ['modules', 'Modules', 'clipboard']] : []),
-        ...(isTop(u) ? [['scores', 'Teacher Scores', 'chart']] : [])];
+        ...(isTop(u) ? [['scores', 'Teacher Scores', 'chart']] : []),
+        ...(seesOrg(u) ? [['org', 'Organisation', 'users']] : [])];
 }
 function menuPop(u) {
     return MENU ? `<div class="menu-pop" role="menu" aria-label="Menu">${menuItems(u).map(([p, l, i]) => `<button role="menuitem" onclick="openPage('${p}')">${ic(i, 18)}${l}</button>`).join('')}
@@ -4221,6 +4239,8 @@ function pageView(u) {
         return modulesView(u);
     if (PAGE === 'scores' && isTop(u))
         return back + scoresView();
+    if (PAGE === 'org' && seesOrg(u))
+        return back + orgView();
     PAGE = '';
     return VIEWS[u.role + ':' + (TAB[u.role] || tabsFor(u)[0].id)](u);
 }

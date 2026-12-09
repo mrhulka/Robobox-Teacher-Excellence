@@ -922,3 +922,22 @@ details.points summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align
 button.prog .prog-top{display:flex;align-items:center;gap:8px}
 button.prog .prog-top span{margin-left:auto;text-align:right}
 button.prog .prog-top>.i{flex:none}
+/* organisation chart */
+.org{display:flex;flex-direction:column;align-items:center;gap:0;padding:8px 0 24px}
+.org-node{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;max-width:150px}
+.org-node b{font-size:14px;line-height:1.2;margin-top:6px}.org-node small{font-size:12px;color:var(--muted);line-height:1.25}
+.org-node .org-where{color:var(--ink-2)}
+.org-face{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--brand);color:var(--ink);font-weight:700;font-size:20px;box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--brand-soft)}
+.org-face img{width:100%;height:100%;object-fit:cover}
+.org-node.lead .org-face{width:84px;height:84px;font-size:26px;box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--brand)}
+.org-line{width:2px;height:26px;background:var(--line);margin:6px 0}
+.org-tier{margin:4px 0 12px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.org-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;width:100%;align-items:start}
+.org-group{background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:14px 10px}
+.org-group[open]{grid-column:1/-1}
+.org-group summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px}
+.org-group summary::-webkit-details-marker{display:none}
+.org-count{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--brand-ink);background:var(--brand-soft);padding:3px 10px;border-radius:99px}
+.org-group[open] .org-count .i{transform:rotate(90deg)}
+.org-teachers{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:16px 8px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.org-teachers .org-face{width:52px;height:52px;font-size:16px}
