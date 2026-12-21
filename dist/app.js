@@ -1244,18 +1244,18 @@ function setReqk(k) { REQK = REQK === k ? '' : k; render(); }
 function pendingReqsCard(u, names) {
     const open = STORE.get('requests').filter((r) => (!names || names.includes(r.teacher)) && !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected'))
         .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-    const g = { ontime: open.filter((r) => !r.special), approval: open.filter((r) => r.special && !r.decidedAt), approved: open.filter((r) => r.special && r.decidedAt) };
+    const g = { ontime: open.filter((r) => !r.special), approval: open.filter((r) => r.special && !r.decidedAt), approved: open.filter((r) => r.special && r.decidedAt), overdue: forOps(open).filter(reqOverdue) };
     const tile = (k, route, stage, tone) => `<button class="stat tap${REQK === k ? ' on' : ''}" aria-expanded="${REQK === k}" onclick="setReqk('${k}')"><div class="stat-top"><span class="stat-ic ${g[k].length ? tone : ''}">${ic('package', 16)}</span><span class="stat-l">${route}</span></div><div class="stat-n">${g[k].length}</div><small class="stage">${stage}</small></button>`;
     const rows = (rs) => rs.length ? `<div class="list">${rs.map((r) => {
         const placed = (r.createdAt || '').slice(0, 10);
         return `<div class="row-item wrap-end"><span class="avatar">${initials(r.teacher)}</span><span class="row-main"><b>${esc(r.teacher)} · ${esc(r.ref || '')}</b>
       <small>Raised ${placed ? fmtD(placed) : '—'}${placed ? ` · ${plural(dayDiff(placed, todayStr()), 'day')} ago` : ''} · ${esc(kitLabel(r.project))} · ${esc(reqLines(r).map((l) => `${l.component} ×${l.qty}`).join(', '))}</small>
-      ${r.special ? `<small>Reason for late request: ${esc(r.specialReason || '')}</small>` : ''}<small class="track">${ic('clock', 14)}${esc(reqStage(r))}</small></span>
+      ${r.special ? `<small>Reason for late request: ${esc(r.specialReason || '')}</small>` : ''}<small class="track">${ic('clock', 14)}${esc(reqStage(r))}</small>${reqOverdue(r) ? `<small><b style="color:var(--red)">Overdue${r.eta ? ' since ' + fmtD(r.eta) : ` — open more than ${CONFIG.opsSlaDays} days`}</b></small>` : ''}</span>
       <span class="row-end">${r.special && !r.decidedAt && isTop(u) ? `<button class="btn sm" onclick="decideReq('${r.id}',true)">${ic('check', 16)}Approve</button><button class="btn ghost sm" onclick="decideReq('${r.id}',false)">${ic('x', 16)}Reject</button>` : ''}</span></div>`;
     }).join('')}</div>`
         : '<p class="hint">Nothing here.</p>';
     return `<h2 class="section-title">Pending component requests · ${open.length}</h2>
-    <div class="kpis tracker reqs">${tile('ontime', 'Raised on time (1st–5th)', 'Fulfilment pending from Operations', 'blue')}${tile('approval', 'After the 5th', 'Needs approval — late request', 'amber')}${tile('approved', 'After the 5th · approved', 'Fulfilment pending from Operations', 'blue')}</div>
+    <div class="kpis tracker reqs">${tile('ontime', 'Raised on time (1st–5th)', 'Fulfilment pending from Operations', 'blue')}${tile('approval', 'After the 5th', 'Needs approval — late request', 'amber')}${tile('approved', 'After the 5th · approved', 'Fulfilment pending from Operations', 'blue')}${g.overdue.length ? tile('overdue', 'Overdue', 'Past the expected date — chase Operations', 'amber') : ''}</div>
     ${REQK ? `<section class="card tracker-list">${rows(g[REQK])}</section>` : '<p class="hint">Tap a card to see the requests.</p>'}`;
 }
 function reqTone(st) { return st === 'Fulfilled' ? 'green' : st === 'In progress' ? 'blue' : st === 'Not approved' ? 'red' : 'amber'; }
@@ -1812,7 +1812,7 @@ function complianceCard(names) {
     return `<section class="card"><div class="card-head"><b>${ic('book', 18)} Lesson plan · ${monthName(todayStr().slice(0, 7))}</b><span class="muted">${rows.reduce((s, r) => s + r.overdue, 0)} overdue</span></div>
     ${shown.length ? `<div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th class="num">Done</th><th class="num">Overdue</th><th class="num">Carried</th></tr></thead><tbody>
       ${shown.slice(0, 40).map((r) => `<tr tabindex="0" onclick="openTeacher('${esc(r.n)}')"><td>${esc(r.n)}</td><td class="num">${r.done}/${r.total}</td><td class="num">${r.overdue || '—'}</td><td class="num">${r.carried || '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${none.length ? `<p class="hint">Haven't picked their standards yet (Lessons tab): ${none.map((r) => esc(r.n)).join(', ')}</p>` : ''}
+    ${none.length ? `<p class="hint">Haven't picked their standards yet (Lessons tab): ${none.map((r) => `<button class="link-btn" onclick="openTeacher('${esc(r.n)}')">${esc(r.n)}</button>`).join(', ')}</p>` : ''}
     <button class="btn ghost block" onclick="dlTeamLessons()">${ic('download', 18)}Download lesson progress (Excel) — month by month</button></section>`;
 }
 // Teacher page: this month's progress and what's open.
@@ -2117,6 +2117,8 @@ async function setSchoolHere(id) {
 }
 /* ================= OPERATIONS: component request fulfilment ================= */
 // Fulfilment KPI. ponytail: SLA = CONFIG.opsSlaDays calendar days from request to fulfilment; tune with Robobox.
+// Open past its expected date (or the ops target when no date is set yet).
+const reqOverdue = (r) => reqStatus(r) !== 'Fulfilled' && !!r.createdAt && (r.eta || addDays(r.createdAt.slice(0, 10), CONFIG.opsSlaDays)) < todayStr();
 function opsKpi(rs) {
     const today = todayStr();
     const placed = (r) => (r.createdAt || '').slice(0, 10);
@@ -2130,15 +2132,15 @@ function opsKpi(rs) {
         slaPct: pct(turn.filter((d) => d <= CONFIG.opsSlaDays).length, turn.length),
         etaPct: pct(withEta.filter((r) => r.fulfilledAt.slice(0, 10) <= r.eta).length, withEta.length),
         open: open.length,
-        overdue: open.filter((r) => (r.eta || addDays(placed(r), CONFIG.opsSlaDays)) < today).length,
+        overdue: open.filter(reqOverdue).length,
     };
 }
-function opsKpiCards() {
+function opsKpiCards(onOverdue = '') {
     const k = opsKpi(forOps(STORE.get('requests')));
     return `<div class="kpis">${kpi('Avg time to fulfil', k.avgDays == null ? '—' : k.avgDays.toFixed(1) + ' days', 'clock')}
     ${kpi(`Within ${CONFIG.opsSlaDays}-day target`, k.slaPct == null ? '—' : k.slaPct + '%', 'target', k.slaPct != null && k.slaPct < 80 ? 'amber' : '')}
     ${kpi('Expected dates kept', k.etaPct == null ? '—' : k.etaPct + '%', 'check')}
-    ${kpi('Open · overdue', `${k.open} · ${k.overdue}`, 'package', k.overdue ? 'amber' : '')}</div>`;
+    ${onOverdue && k.overdue ? kpiBtn('Open · overdue', `${k.open} · ${k.overdue}`, 'package', onOverdue) : kpi('Open · overdue', `${k.open} · ${k.overdue}`, 'package', k.overdue ? 'amber' : '')}</div>`;
 }
 let OPF = 'Submitted';
 function setOPF(k) { OPF = k; render(); }
@@ -2234,7 +2236,7 @@ function coverTodayCard(u, names) {
 function reviewPoints(f) {
     const rv = (v) => v == null || v === '' ? '—' : v === 'na' ? 'N/A' : String(v);
     const tone = (v) => typeof v === 'number' ? (v >= 4 ? 'g' : v >= 3 ? 'a' : 'r') : '';
-    return `<details class="points"><summary>${ic('clipboard', 16)}See every point</summary>
+    return `<details class="points"${f.safety ? " open" : ""}><summary>${ic('clipboard', 16)}See every point</summary>
     ${CONFIG.pillars.map((p) => `<p class="pt-head">${esc(p.name)}</p>${p.q.map((q) => `<div class="pt"><span>${esc(q[1])}</span><b class="${tone(f.ratings[q[0]])}">${rv(f.ratings[q[0]])}</b></div>`).join('')}`).join('')}
     <p class="pt-head">Must-haves</p>${CONFIG.critical.map((c) => `<div class="pt"><span>${esc(c[1])}</span><b class="${f.critical[c[0]] === 'No' ? 'r' : f.critical[c[0]] === 'Yes' ? 'g' : ''}">${rv(f.critical[c[0]])}</b></div>`).join('')}
     <p class="pt-head">Judgement</p>
@@ -2679,13 +2681,15 @@ function cOverview(u) {
     <h2 class="section-title">Teacher status</h2>
     <section class="card"><div class="stack" role="img" aria-label="Green ${c.green}, Amber ${c.amber}, Red ${c.red}, Not rated ${c.none}">${seg('green', 'Green')}${seg('amber', 'Amber')}${seg('red', 'Red')}${seg('none', 'Not rated')}</div>
       <div class="legend">${['green', 'amber', 'red', 'none'].map((k) => `<span><i class="seg-${k}"></i><b>${c[k]}</b>${k === 'green' ? 'On track' : k === 'amber' ? 'Coaching needed' : k === 'red' ? 'Urgent' : 'Not rated'}</span>`).join('')}</div></section>
-    ${safety.length ? `<div class="notice err">${ic('alert', 18)}<span><b>${safety.length} safety concern${safety.length > 1 ? 's' : ''} flagged</b> — escalate immediately.</span></div>` : ''}
+    ${safety.length ? `<div class="notice err">${ic('alert', 18)}<span><b>${safety.length} safety concern${safety.length > 1 ? 's' : ''} flagged</b> — escalate immediately. Tap one to see the review.</span></div>
+      <div class="card list">${safety.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f) => `<button class="row-item tap" onclick="openTeacher('${esc(f.teacher)}')"><span class="avatar">${initials(f.teacher)}</span>
+        <span class="row-main"><b>${esc(f.teacher)}</b><small>${esc(schoolLabel(schoolName(f.school)))} · ${fmtD(f.date)} · flagged by ${esc(f.mod)}${f.note ? ` · “${esc(f.note)}”` : ''}</small></span><span class="row-end">${ragPill(f.rag)}${ic('chevR', 18)}</span></button>`).join('')}</div>` : ''}
     ${seesAll(u) ? `<section class="card split"><div>${kpi('On leave today', onLeave.length, 'calx')}</div><div>${kpi(isTop(u) ? 'Leave awaiting you' : 'Leave awaiting approval', pending.length, 'clock', pending.length ? 'amber' : '')}</div>
       ${pending.length ? `<button class="btn block${isTop(u) ? '' : ' ghost'}" onclick="go('leave')">${isTop(u) ? 'Review leave' : 'See leave'}</button>` : ''}</section>` : ''}
     ${seesAll(u) ? trackerCard(ts.map((t) => t.name), 'Sign-in tracker · all teachers') : ''}
     ${seesAll(u) ? coordVisitsCard() : ''}
     ${pendingReqsCard(u)}
-    <h2 class="section-title">Operations · fulfilment</h2>${opsKpiCards()}
+    <h2 class="section-title">Operations · fulfilment</h2>${opsKpiCards("REQK='';setReqk('overdue');document.querySelector('.kpis.reqs')?.scrollIntoView({behavior:'smooth'})")}
     ${seesAll(u) ? specialReqCard(u) : ''}
     ${backupCard(u)}
     ${eventsCard(u, 'School events · next 2 weeks')}
