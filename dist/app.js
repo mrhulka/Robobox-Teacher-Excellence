@@ -491,7 +491,9 @@ function reqStatus(r) {
         return 'Fulfilled';
     return r.eta || ['Approved', 'Sent to Ops', 'In progress'].includes(r.status) ? 'In progress' : 'Submitted';
 }
-const kitOf = (id) => CONFIG.kits.find((k) => k.id === id);
+// Projects: the built-in list, with Operations' edits laid over it (same id) and their new projects after.
+const kits = () => { const s = STORE.get('kits'); return [...CONFIG.kits.map((k) => s.find((x) => x.id === k.id) || k), ...s.filter((x) => !CONFIG.kits.some((k) => k.id === x.id))]; };
+const kitOf = (id) => kits().find((k) => k.id === id);
 const kitLabel = (id) => { const k = kitOf(id); return k ? `${k.name} (${k.id})` : id; };
 function nextRef() {
     const d = todayStr().slice(2).replace(/-/g, '');
@@ -1154,7 +1156,7 @@ function decideLeave(id, status) {
 }
 /* ---- component requests (teacher) ----
    Draft lives in RQ and is updated in place by the steppers, so typing a count never re-renders the page. */
-let RQ = { project: CONFIG.kits[0].id, counts: {}, done: null };
+let RQ = { project: '', counts: {}, done: null };
 function rqPick(id) { RQ = { project: id, counts: {}, done: null }; render(); }
 function rqApply(i, n) {
     var _a;
@@ -1206,6 +1208,8 @@ function submitReq() {
 }
 function tRequests(u) {
     const t = STORE.teacher(u.name);
+    if (!kitOf(RQ.project))
+        RQ.project = kits()[0].id;
     const kit = kitOf(RQ.project);
     const mine = STORE.get('requests').filter((r) => r.teacher === u.name).sort((a, b) => (b.createdAt || b.id || '').localeCompare(a.createdAt || a.id || ''));
     const done = RQ.done ? mine.find((r) => r.ref === RQ.done) : undefined;
@@ -1219,14 +1223,14 @@ function tRequests(u) {
         `<div class="notice ${win ? 'info' : 'err'}">${ic(win ? 'calendar' : 'alert', 18)}<span>${win ? `Requests are open until the <b>5th</b> of each month.` : `Requests close on the 5th. A request now is a <b>special case</b>: give the reason, and Parth or Manish must approve it before it goes to Operations.`}</span></div>` +
         `<section class="card">
       <span class="field-l" id="projL">Project</span>
-      <div class="seg-grid" role="radiogroup" aria-labelledby="projL">${CONFIG.kits.map((k) => `<button role="radio" aria-checked="${k.id === RQ.project}" class="seg-card${k.id === RQ.project ? ' on' : ''}" onclick="rqPick('${k.id}')"><b>${esc(k.name)}</b><small>${k.id} · ${k.items.length} components</small></button>`).join('')}</div>
+      <div class="seg-grid" role="radiogroup" aria-labelledby="projL">${kits().map((k) => `<button role="radio" aria-checked="${k.id === RQ.project}" class="seg-card${k.id === RQ.project ? ' on' : ''}" onclick="rqPick('${k.id}')"><b>${esc(k.name)}</b><small>${k.id} · ${k.items.length} components</small></button>`).join('')}</div>
     </section>
     <section class="card">
       <div class="card-head"><b>${esc(kit.name)}</b><span class="muted" id="rqSum">${counted.length ? `${counted.length} selected · ${counted.reduce((a, b) => a + b, 0)} pcs` : 'None selected'}</span></div>
       <div class="kit-list">${kit.items.map(([c, q], i) => {
             const n = RQ.counts[c] || 0;
             return `<div class="kit-row${n ? ' picked' : ''}" id="kr_${i}">
-        <span class="kit-name"><b>${esc(c)}</b><small>Kit qty: ${esc(q)}</small></span>
+        <span class="kit-name"><b>${esc(c)}</b>${q !== '' ? `<small>Kit qty: ${esc(q)}</small>` : ''}</span>
         <span class="stepper"><button aria-label="Decrease ${esc(c)}" onclick="rqStep(${i},-1)">${ic('minus', 18)}</button><input id="q_${i}" type="number" inputmode="numeric" min="0" max="999" value="${n}" aria-label="${esc(c)} quantity" onchange="rqSet(this,${i})"><button aria-label="Increase ${esc(c)}" onclick="rqStep(${i},1)">${ic('plus', 18)}</button></span></div>`;
         }).join('')}</div>
     </section>
@@ -2163,7 +2167,7 @@ function opsRequests(u) {
     const today = todayStr();
     const list = OPF === 'All' ? all : all.filter((r) => reqStatus(r) === OPF);
     const chip = (k, label) => `<button class="chip${OPF === k ? ' on' : ''}" aria-pressed="${OPF === k}" onclick="setOPF('${k}')">${label} <span>${k === 'All' ? all.length : all.filter((r) => reqStatus(r) === k).length}</span></button>`;
-    return pageHead('Component requests', 'From every teacher. Confirm an expected date — the teacher sees it — then mark it fulfilled.', `<button class="btn sm" onclick="dlRequests()">${ic('download', 16)}Excel (${open})</button>`) +
+    return pageHead('Component requests', 'From every teacher. Confirm an expected date — the teacher sees it — then mark it fulfilled.', `<button class="btn sm" onclick="dlRequests()">${ic('download', 16)}Excel (${open})</button><button class="btn ghost sm" onclick="openPage('kits')">${ic('package', 16)}Projects</button>`) +
         `<h2 class="section-title">Your fulfilment KPI</h2>${opsKpiCards()}
     <div class="chips">${chip('Submitted', 'New')}${chip('In progress', 'In progress')}${chip('Fulfilled', 'Fulfilled')}${chip('All', 'All')}</div>
     ${list.length ? list.map((r) => {
@@ -4217,7 +4221,8 @@ function menuItems(u) {
         ...(u.role === 'teacher' ? [['timings', 'School Timings', 'clock']] : []),
         ...(u.role === 'mod' || isTop(u) ? [['sat', 'Assign Saturday work', 'calendar'], ['modules', 'Modules', 'clipboard']] : []),
         ...(isTop(u) ? [['scores', 'Teacher Scores', 'chart']] : []),
-        ...(seesOrg(u) ? [['org', 'Organisation', 'users']] : [])];
+        ...(seesOrg(u) ? [['org', 'Organisation', 'users']] : []),
+        ...(u.role === 'ops' ? [['kits', 'Projects & components', 'package']] : [])];
 }
 function menuPop(u) {
     return MENU ? `<div class="menu-pop" role="menu" aria-label="Menu">${menuItems(u).map(([p, l, i]) => `<button role="menuitem" onclick="openPage('${p}')">${ic(i, 18)}${l}</button>`).join('')}
@@ -4231,6 +4236,7 @@ function openPage(p) {
     MODV = false;
     ASG = '';
     PAGE = '';
+    KED = '';
     if (p === 'settings') {
         openProfile();
         return;
@@ -4261,6 +4267,8 @@ function pageView(u) {
         return back + scoresView();
     if (PAGE === 'org' && seesOrg(u))
         return back + orgView();
+    if (PAGE === 'kits' && u.role === 'ops')
+        return back + kitsView();
     PAGE = '';
     return VIEWS[u.role + ':' + (TAB[u.role] || tabsFor(u)[0].id)](u);
 }
@@ -4368,3 +4376,69 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden)
         window.addEventListener('online', () => { void STORE.sync(); });
     }
 })();
+/* ---- Operations: projects and their component lists ---- */
+let KED = ''; // project being edited · 'new' for a new one
+function openKit(id) { KED = id; render(); window.scrollTo(0, 0); }
+// One component per line: "name, kit qty" (a tab, as pasted from Excel, works too). Qty is optional.
+function parseKitItems(text) {
+    return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+        const m = l.match(/^(.*?)[,\t]\s*([^,\t]*)$/);
+        const name = (m ? m[1] : l).trim(), q = m ? m[2].trim() : '';
+        return [name, q === '' ? '' : /^\d+$/.test(q) ? Number(q) : q];
+    }).filter(([n]) => n);
+}
+function kitsView() {
+    const k = KED && KED !== 'new' ? kitOf(KED) : undefined;
+    if (KED)
+        return pageHead(k ? `Edit ${esc(k.name)}` : 'New project', 'One component per line: name, then a comma and the standard kit quantity.') + `<section class="card">
+    <label class="field-l" for="kName">Project name</label><input id="kName" value="${esc((k === null || k === void 0 ? void 0 : k.name) || '')}" placeholder="e.g. Line Follower Robot"><p class="err" id="kNameErr" role="alert"></p>
+    ${k ? `<p class="hint">Code: <b>${esc(k.id)}</b> (stays the same, so past requests keep their project)</p>` : `<label class="field-l" for="kId">Short code</label><input id="kId" autocapitalize="characters" placeholder="e.g. LFR" maxlength="12"><p class="err" id="kIdErr" role="alert"></p>`}
+    <label class="field-l" for="kItems">Components</label><textarea id="kItems" rows="14" placeholder="P5, 8&#10;Motor, 2&#10;Battery holder, 1">${esc(((k === null || k === void 0 ? void 0 : k.items) || []).map(([c, q]) => q === '' ? c : `${c}, ${q}`).join('\n'))}</textarea><p class="err" id="kItemsErr" role="alert"></p>
+    <div class="btn-row"><button class="btn" onclick="saveKit()">${ic('check', 18)}Save project</button><button class="btn ghost" onclick="openKit('')">Cancel</button></div></section>`;
+    return pageHead('Projects & components', 'What teachers pick from when they raise a component request. Tap a project to edit it.', `<button class="btn sm" onclick="openKit('new')">${ic('plus', 16)}New project</button>`) +
+        `<div class="card list">${kits().map((x) => `<button class="row-item tap" onclick="openKit('${esc(x.id)}')"><span class="avatar">${ic('package', 18)}</span>
+      <span class="row-main"><b>${esc(x.name)}</b><small>${esc(x.id)} · ${plural(x.items.length, 'component')}${x.by ? ` · edited by ${esc(x.by)}` : ''}</small></span><span class="row-end">${ic('chevR', 18)}</span></button>`).join('')}</div>`;
+}
+function saveKit() {
+    const u = SESSION.get();
+    if (u.role !== 'ops')
+        return;
+    ['kNameErr', 'kIdErr', 'kItemsErr'].forEach((e) => setErr(e, ''));
+    const name = $('kName').value.trim();
+    const items = parseKitItems($('kItems').value);
+    const id = KED === 'new' ? $('kId').value.trim().toUpperCase().replace(/\s+/g, '') : KED;
+    if (!name) {
+        setErr('kNameErr', 'Give the project a name.');
+        $('kName').focus();
+        return;
+    }
+    if (KED === 'new' && !/^[A-Z0-9_-]{2,12}$/.test(id)) {
+        setErr('kIdErr', 'Use 2–12 letters or numbers.');
+        $('kId').focus();
+        return;
+    }
+    if (KED === 'new' && kitOf(id)) {
+        setErr('kIdErr', 'Another project already uses that code.');
+        $('kId').focus();
+        return;
+    }
+    if (!items.length) {
+        setErr('kItemsErr', 'Add at least one component.');
+        $('kItems').focus();
+        return;
+    }
+    const dup = items.map(([c]) => c.toLowerCase()).find((c, i, a) => a.indexOf(c) !== i);
+    if (dup) {
+        setErr('kItemsErr', `“${dup}” is listed twice.`);
+        $('kItems').focus();
+        return;
+    }
+    const rec = { name, items, by: u.name, at: new Date().toISOString() };
+    if (STORE.get('kits').some((x) => x.id === id))
+        STORE.update('kits', id, rec);
+    else
+        STORE.add('kits', { id, ...rec });
+    KED = '';
+    flash('ok', `${name} saved · teachers see it in their request form now.`);
+    render();
+}

@@ -80,10 +80,10 @@ interface Collections {
   attendance: Attendance[]; feedback: Feedback[]; leaves: Leave[];
   requests: Requisition[]; tasks: Task[]; materials: Material[]; plans: VisitPlan[];
   notices: Notice[]; holidays: Holiday[]; events: SchoolEvent[];
-  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[]; planModules: PlanModule[]; planEdits: PlanEdit[];
+  lessons: LessonPlan[]; planUpdates: PlanUpdate[]; profiles: Profile[]; passwords: Password[]; members: Member[]; visitReasons: VisitReason[]; modCheckins: ModCheckin[]; assignments: Assignment[]; timings: Timing[]; planMarks: PlanMark[]; planModules: PlanModule[]; planEdits: PlanEdit[]; kits: Kit[];
 }
 
-interface Kit { id: string; name: string; items: [string, number | string][]; } // [component, standard kit qty]
+interface Kit { id: string; name: string; items: [string, number | string][]; by?: string; at?: string; } // [component, standard kit qty]
 // top = decides (approves leave, loads lesson plans, adds coordinators, moves school pins); full = sees everything Parth sees;
 // profiles = sees every profile + birthdays and the repository download.
 interface Leader { name: string; title: string; top: boolean; full?: boolean; profiles?: boolean; backup?: boolean; tester?: boolean; posts?: boolean; } // posts = publishes official updates and library items // backup = downloads the full data backup // top = sees coordinator scores, approves leave, loads lesson plans
