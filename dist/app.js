@@ -78,6 +78,19 @@ const SESSION = {
     clear() { localStorage.removeItem('robobox_session'); },
 };
 const leaderOf = (name) => CONFIG.leaders.find((l) => l.name === name);
+// Test accounts, schools and everything they touch are seen only by Sajesh (tester) and the test accounts themselves.
+// ponytail: display-only filter — the data still syncs to every phone; filter server-side if it must be secret.
+const TEST_SCHOOLS = ['test', 'test2'];
+const isTestName = (n) => typeof n === 'string' && TEST_NAMES.includes(n);
+const seesTests = () => { var _a, _b; const n = (_a = SESSION.get()) === null || _a === void 0 ? void 0 : _a.name; return !n || isTestName(n) || !!((_b = leaderOf(n)) === null || _b === void 0 ? void 0 : _b.tester); };
+function isTestRec(coll, r) {
+    if (typeof r === 'string')
+        return isTestName(r);
+    const x = r;
+    return isTestName(x.teacher) || isTestName(x.mod) || isTestName(x.name) || isTestName(x.by) || TEST_SCHOOLS.includes(x.school)
+        || (coll === 'schools' && TEST_SCHOOLS.includes(x.id)) || (Array.isArray(x.teachers) && x.teachers.length > 0 && x.teachers.every(isTestName));
+}
+STORE.setHide((coll, arr) => seesTests() ? arr : arr.filter((r) => !isTestRec(coll, r)));
 // Parth & Manish: see coordinator scores and approve leave. Outsight: teacher scores only.
 const isTop = (u) => { var _a; return u.role === 'ceo' && !!((_a = leaderOf(u.name)) === null || _a === void 0 ? void 0 : _a.top); }; // decides
 const seesAll = (u) => { var _a, _b; return u.role === 'ceo' && !!(((_a = leaderOf(u.name)) === null || _a === void 0 ? void 0 : _a.top) || ((_b = leaderOf(u.name)) === null || _b === void 0 ? void 0 : _b.full)); }; // sees what Parth sees
@@ -642,7 +655,7 @@ function matchPeople(q) {
     if (!s)
         return [];
     const words = (p) => { var _a; return `${p.name} ${((_a = profileOf(p.role, p.name)) === null || _a === void 0 ? void 0 : _a.fullName) || ''}`.toLowerCase().split(/[\s.]+/); };
-    return people().filter((p) => words(p).some((w) => w.startsWith(s)) || p.name.toLowerCase().startsWith(s))
+    return people().filter((p) => !isTestName(p.name) || s.startsWith('test')).filter((p) => words(p).some((w) => w.startsWith(s)) || p.name.toLowerCase().startsWith(s))
         .sort((a, b) => Number(!a.name.toLowerCase().startsWith(s)) - Number(!b.name.toLowerCase().startsWith(s)) || a.name.localeCompare(b.name));
 }
 let LG = { list: [], active: -1, pick: null };
@@ -3114,8 +3127,11 @@ catch (e) { /* ignore */ } };
 const topKeys = () => CONFIG.leaders.filter((l) => l.top).map((l) => 'ceo:' + l.name);
 const modKey = (teacher) => { var _a; const m = (_a = STORE.teacher(teacher)) === null || _a === void 0 ? void 0 : _a.mod; return m ? 'mod:' + m : ''; };
 function notify(to, title, body = '') {
+    var _a;
     // ponytail: fire-and-forget; a note made while offline is not retried.
-    const list = Array.from(new Set(to.filter((x) => x && !x.endsWith(':'))));
+    const me = ((_a = SESSION.get()) === null || _a === void 0 ? void 0 : _a.name) || '';
+    const keys = isTestName(me) ? to.map((k) => k === 'ops:*' ? 'ops:Test Operations' : k).filter((k) => isTestName(k.slice(k.indexOf(':') + 1))) : to;
+    const list = Array.from(new Set(keys.filter((x) => x && !x.endsWith(':'))));
     if (!STORE.shared || !list.length)
         return;
     STORE.api('a=notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: list, title, body }) }).catch(() => undefined);

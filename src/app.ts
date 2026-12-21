@@ -74,6 +74,18 @@ const SESSION = {
   clear() { localStorage.removeItem('robobox_session'); },
 };
 const leaderOf = (name: string) => CONFIG.leaders.find((l) => l.name === name);
+// Test accounts, schools and everything they touch are seen only by Sajesh (tester) and the test accounts themselves.
+// ponytail: display-only filter — the data still syncs to every phone; filter server-side if it must be secret.
+const TEST_SCHOOLS = ['test', 'test2'];
+const isTestName = (n: unknown) => typeof n === 'string' && TEST_NAMES.includes(n);
+const seesTests = () => { const n = SESSION.get()?.name; return !n || isTestName(n) || !!leaderOf(n)?.tester; };
+function isTestRec(coll: string, r: unknown): boolean {
+  if (typeof r === 'string') return isTestName(r);
+  const x = r as Record<string, unknown>;
+  return isTestName(x.teacher) || isTestName(x.mod) || isTestName(x.name) || isTestName(x.by) || TEST_SCHOOLS.includes(x.school as string)
+    || (coll === 'schools' && TEST_SCHOOLS.includes(x.id as string)) || (Array.isArray(x.teachers) && x.teachers.length > 0 && x.teachers.every(isTestName));
+}
+STORE.setHide((coll, arr) => seesTests() ? arr : arr.filter((r) => !isTestRec(coll, r)));
 // Parth & Manish: see coordinator scores and approve leave. Outsight: teacher scores only.
 const isTop = (u: User) => u.role === 'ceo' && !!leaderOf(u.name)?.top; // decides
 const seesAll = (u: User) => u.role === 'ceo' && !!(leaderOf(u.name)?.top || leaderOf(u.name)?.full); // sees what Parth sees
@@ -516,7 +528,7 @@ const shownName = (p: Person) => profileOf(p.role, p.name)?.fullName || titleCas
 function matchPeople(q: string): Person[] {
   const s = q.trim().toLowerCase(); if (!s) return [];
   const words = (p: Person) => `${p.name} ${profileOf(p.role, p.name)?.fullName || ''}`.toLowerCase().split(/[\s.]+/);
-  return people().filter((p) => words(p).some((w) => w.startsWith(s)) || p.name.toLowerCase().startsWith(s))
+  return people().filter((p) => !isTestName(p.name) || s.startsWith('test')).filter((p) => words(p).some((w) => w.startsWith(s)) || p.name.toLowerCase().startsWith(s))
     .sort((a, b) => Number(!a.name.toLowerCase().startsWith(s)) - Number(!b.name.toLowerCase().startsWith(s)) || a.name.localeCompare(b.name));
 }
 let LG: { list: Person[]; active: number; pick: Person | null } = { list: [], active: -1, pick: null };
@@ -2341,7 +2353,9 @@ const topKeys = () => CONFIG.leaders.filter((l) => l.top).map((l) => 'ceo:' + l.
 const modKey = (teacher: string) => { const m = STORE.teacher(teacher)?.mod; return m ? 'mod:' + m : ''; };
 function notify(to: string[], title: string, body = ''): void {
   // ponytail: fire-and-forget; a note made while offline is not retried.
-  const list = Array.from(new Set(to.filter((x) => x && !x.endsWith(':'))));
+  const me = SESSION.get()?.name || '';
+  const keys = isTestName(me) ? to.map((k) => k === 'ops:*' ? 'ops:Test Operations' : k).filter((k) => isTestName(k.slice(k.indexOf(':') + 1))) : to;
+  const list = Array.from(new Set(keys.filter((x) => x && !x.endsWith(':'))));
   if (!STORE.shared || !list.length) return;
   STORE.api('a=notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: list, title, body }) }).catch(() => undefined);
 }

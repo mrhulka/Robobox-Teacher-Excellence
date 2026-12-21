@@ -1,5 +1,6 @@
 "use strict";
 const STORE = (() => {
+    let hide = null; // app-level view filter (test data)
     const K = 'robobox_tep_v1', KS = 'robobox_tep_sync';
     const SYNCED = ['schools', 'attendance', 'feedback', 'leaves', 'requests', 'tasks', 'materials', 'plans',
         'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments', 'timings', 'planMarks', 'planModules', 'planEdits'];
@@ -153,7 +154,8 @@ const STORE = (() => {
         }
     }
     return {
-        get(coll) { return db[coll]; },
+        get(coll) { return (hide ? hide(coll, db[coll]) : db[coll]); },
+        setHide(f) { hide = f; },
         school(id) { return db.schools.find((s) => s.id === id); },
         teacher(name) { return db.teachers.find((t) => t.name.toLowerCase() === String(name).toLowerCase()); },
         add(coll, rec) {

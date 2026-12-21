@@ -10,6 +10,7 @@
 // laid over the seed by id — so a pin set by a coordinator, or a session Parth replaces, reaches everyone.
 type SyncOp = { coll: string; op: 'put' | 'patch' | 'del'; id: string; rec?: unknown };
 const STORE = (() => {
+  let hide: ((coll: string, arr: unknown[]) => unknown[]) | null = null; // app-level view filter (test data)
   const K = 'robobox_tep_v1', KS = 'robobox_tep_sync';
   const SYNCED: (keyof Collections)[] = ['schools', 'attendance', 'feedback', 'leaves', 'requests', 'tasks', 'materials', 'plans',
     'notices', 'holidays', 'events', 'lessons', 'planUpdates', 'profiles', 'members', 'visitReasons', 'modCheckins', 'assignments', 'timings', 'planMarks', 'planModules', 'planEdits'];
@@ -110,7 +111,8 @@ const STORE = (() => {
   }
 
   return {
-    get<K2 extends keyof Collections>(coll: K2): Collections[K2] { return db[coll]; },
+    get<K2 extends keyof Collections>(coll: K2): Collections[K2] { return (hide ? hide(coll, db[coll]) : db[coll]) as Collections[K2]; },
+    setHide(f: (coll: string, arr: unknown[]) => unknown[]): void { hide = f; },
     school(id: string): School | undefined { return db.schools.find((s) => s.id === id); },
     teacher(name: string): Teacher | undefined { return db.teachers.find((t) => t.name.toLowerCase() === String(name).toLowerCase()); },
     add<K2 extends keyof Collections>(coll: K2, rec: Collections[K2][number]): Collections[K2][number] {
