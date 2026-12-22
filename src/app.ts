@@ -425,6 +425,29 @@ function ring(value: number, total: number, label: string, size = 64, dark = fal
 // A KPI tile that opens something (Overview → Schools, Teachers…).
 const kpiBtn = (label: string, value: string | number, icon: string, fn: string) =>
   `<button class="stat tap" onclick="${fn}"><div class="stat-top"><span class="stat-ic">${ic(icon, 16)}</span><span class="stat-l">${label}</span>${ic('chevR', 16)}</div><div class="stat-n">${value}</div></button>`;
+// ---- Home building blocks (one look for every role) ----
+// Needs you: everything that waits on this person, one tappable row each, most urgent first.
+interface Todo { icon: string; title: string; sub?: string; fn?: string; tone?: 'err' | 'brand' | 'info'; end?: string; }
+function todoList(items: Todo[], title = 'Needs you'): string {
+  if (!items.length) return `<section class="card todo-done">${ic('check', 20)}<span><b>All caught up</b><small>Nothing is waiting on you right now.</small></span></section>`;
+  return `<h2 class="section-title">${title} <span class="count">${items.length}</span></h2><div class="card list todo">${items.map((t) => {
+    const inner = `<span class="todo-ic ${t.tone || 'brand'}">${ic(t.icon, 18)}</span><span class="row-main"><b>${t.title}</b>${t.sub ? `<small>${t.sub}</small>` : ''}</span>`;
+    return t.fn ? `<button class="row-item tap" onclick="${t.fn}">${inner}<span class="row-end">${t.end || ''}${ic('chevR', 18)}</span></button>`
+      : `<div class="row-item">${inner}<span class="row-end">${t.end || ''}</span></div>`; }).join('')}</div>`;
+}
+// At a glance: the few figures that matter, in one strip. A cell with fn opens what it counts.
+function glance(cells: [string, string | number, string?, string?][]): string { // [label, value, fn, tone]
+  return `<section class="card glance">${cells.map(([l, v, fn, tone]) => fn
+    ? `<button class="g-cell tap${tone ? ' ' + tone : ''}" onclick="${fn}"><span class="g-n">${v}</span><span class="g-l">${l}</span></button>`
+    : `<div class="g-cell${tone ? ' ' + tone : ''}"><span class="g-n">${v}</span><span class="g-l">${l}</span></div>`).join('')}</section>`;
+}
+// A section folded away until it's wanted; it stays open across re-renders.
+const FOLD: Record<string, boolean> = {};
+function fold(key: string, title: string, body: string, meta = '', icon = 'chevR'): string {
+  if (!body.trim()) return '';
+  return `<details class="fold" id="fold_${key}"${FOLD[key] ? ' open' : ''} ontoggle="FOLD['${key}']=this.open"><summary>${ic(icon, 18)}<b>${title}</b>${meta ? `<span class="fold-meta">${meta}</span>` : ''}<span class="fold-chev">${ic('chevR', 18)}</span></summary><div class="fold-body">${body}</div></details>`;
+}
+function openFold(key: string, then = ''): void { FOLD[key] = true; if (then) (new Function(then))(); else render(); requestAnimationFrame(() => document.getElementById('fold_' + key)?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }
 const empty = (icon: string, title: string, hint = '') => `<div class="empty">${ic(icon, 28)}<b>${title}</b>${hint ? `<span>${hint}</span>` : ''}</div>`;
 const backLink = (label: string, fn: string) => `<button class="back-link" onclick="${fn}">${ic('chevL', 18)}<span>${label}</span></button>`;
 function setErr(id: string, msg: string): void {
@@ -586,9 +609,8 @@ async function pwOk(p: { role: Role; name: string }, pw: string): Promise<boolea
 const TESTS: [Role, string, string][] = [['teacher', 'Test Teacher', 'Teacher'], ['teacher', 'Test Teacher 2', 'Teacher 2'], ['mod', 'Test Coordinator', 'Coordinator'], ['ops', 'Test Operations', 'Operations'], ['ceo', 'Test Leader', 'Leader (approves)']];
 function testCard(u: User): string {
   if (!leaderOf(u.name)?.tester) return '';
-  return `<section class="card"><h3 class="card-title">Try another role</h3>
-    <p class="hint">Two test schools, two test teachers with a lesson schedule, a coordinator, Operations and a leader who can approve. Test accounts are always “at the school”, so check-ins work from anywhere. Operations and the leader see real requests and leave too — act only on test items.</p>
-    <div class="btn-row">${TESTS.map(([r, n, l]) => `<button class="btn ghost" onclick="tryAs('${r}','${n}')">${l}</button>`).join('')}</div></section>`;
+  return `<h2 class="section-title">Users</h2><p class="hint">Switch to a test user to see and show what that role sees. Test users and their data are visible only to you. Sign out to come back.</p>
+    <div class="card list">${TESTS.map(([r, n, l]) => `<button class="row-item tap" onclick="tryAs('${r}','${n}')">${face(r, n)}<span class="row-main"><b>${esc(n)}</b><small>${esc(l)}</small></span><span class="row-end"><span class="link-btn">Switch</span>${ic('chevR', 18)}</span></button>`).join('')}</div>`;
 }
 // While Sajesh is inside a test account, his own session is kept here so he can hop between test accounts and back.
 const TESTER_KEY = 'robobox_tester';
@@ -703,10 +725,13 @@ function tHome(u: User): string {
   const openReqs = STORE.get('requests').filter((r) => r.teacher === u.name && reqStatus(r) !== 'Fulfilled').length;
   const am = attMonth(u.name, todayStr().slice(0, 7));
   // Workdays so far this month — the attendance ring's whole.
-  return `<p class="eyebrow">${esc(fmtLong(todayStr()).toUpperCase())}</p>` + pageHead(`Hi, ${esc(cap(u.name.split(' ')[0].toLowerCase()))}`) +
-    (unreadUpdates(u) ? `<button class="notice brand as-btn" onclick="openOfficial()">${ic('megaphone', 18)}<span><b>${plural(unreadUpdates(u), 'new update')}</b> from Robobox — tap to read</span></button>` : '') +
-    (overdueWeeks(u.name).length ? `<button class="notice err as-btn" onclick="go('lessons')">${ic('alert', 18)}<span><b>${plural(overdueWeeks(u.name).length, 'lesson part')} overdue</b> — tick what's done, or ask to carry it forward. Tap to open.</span></button>` : '') +
-    (reconDue(u.name) ? `<button class="notice err as-btn" onclick="go('attendance')">${ic('clock', 18)}<span><b>${plural(reconDue(u.name), 'day')} without a sign-out this month</b> — reconcile before the month ends. Tap to open.</span></button>` : '') +
+  const todos: Todo[] = [
+    ...(unreadUpdates(u) ? [{ icon: 'megaphone', title: plural(unreadUpdates(u), 'new update') + ' from Robobox', sub: 'Tap to read', fn: 'openOfficial()' }] : []),
+    ...(overdueWeeks(u.name).length ? [{ icon: 'book', tone: 'err' as const, title: plural(overdueWeeks(u.name).length, 'lesson part') + ' overdue', sub: "Tick what's done, or ask to carry it forward", fn: "go('lessons')" }] : []),
+    ...(reconDue(u.name) ? [{ icon: 'clock', tone: 'err' as const, title: plural(reconDue(u.name), 'day') + ' without a sign-out', sub: 'Reconcile before the month ends', fn: "go('att')" }] : []),
+    ...tasks.map((x): Todo => ({ icon: 'clipboard', title: esc(x.title), sub: `${x.due ? 'Due ' + fmtD(x.due) + ' · ' : ''}from ${esc(x.by)}`, end: `<button class="btn ghost sm" onclick="markTask('${x.id}')">${ic('check', 16)}Done</button>` })),
+  ];
+  return `<p class="date-line">${esc(fmtLong(todayStr()))}</p>` + pageHead(`Hi, ${esc(cap(u.name.split(' ')[0].toLowerCase()))}`) +
     (lv ? `<div class="notice info">${ic('calx', 18)}<span>You're on approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
     covers.map((x) => `<div class="notice brand">${ic('pin', 18)}<span><b>${x.sat ? `Saturday work today at ${esc(schoolLabel(schoolName(x.school)))} · ${x.in}–${x.out}` : `Today you're at ${esc(schoolLabel(schoolName(x.school)))}`}</b>${!x.sat && x.to !== todayStr() ? ` until ${fmtD(x.to)}` : ''} — ${esc(x.reason)} (${esc(x.by)})</span></div>`).join('') +
     (nextCover ? `<div class="notice info">${ic('calendar', 18)}<span>Coming up: ${nextCover.sat ? `<b>Saturday work</b> at <b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> on ${fmtD(nextCover.from)}, ${nextCover.in}–${nextCover.out}` : `<b>${esc(schoolLabel(schoolName(nextCover.school)))}</b> from ${fmtD(nextCover.from)}${nextCover.to !== nextCover.from ? ' to ' + fmtD(nextCover.to) : ''}`} — ${esc(nextCover.reason)}</span></div>` : '') +
@@ -724,17 +749,11 @@ function tHome(u: User): string {
       ${open ? `<button class="btn dark block" onclick="punch('out')">${ic('logout', 18)}Check out</button>`
         : `<button class="btn block cta" onclick="punch('in')">${ic('login', 18)}Check in</button>`}
       ${schools.length > 1 ? '<p class="hint">You can check in at one school and check out at another.</p>' : ''}
-    </section>
-    <div class="kpis">
-      <div class="stat ring-tile">${ring(am.present, am.workdays, `${am.present} of ${am.workdays} working days present in ${monthName(todayStr().slice(0, 7))}`)}<span><b>Days present</b><small>of ${am.workdays} working days in ${parseD(todayStr()).toLocaleDateString([], { month: 'long' })}</small></span></div>
-      ${kpi('Avg delay · week', avgLateWindow(u.name, 'week') + '<small> min</small>', 'clock')}
-      ${kpi('Hours · this week', hm(workHours(u.name, weekStart(), todayStr()).total), 'clock')}
-      ${kpi('Open tasks', tasks.length, 'clipboard')}
-      ${kpi('Open requests', openReqs, 'package')}
-    </div>
-    ${comingUp(u)}
-    <h2 class="section-title">Tasks from your coordinator</h2>
-    <div class="card list">${tasks.length ? tasks.map((x) => taskRow(x)).join('') : empty('clipboard', 'No open tasks', 'New tasks from your coordinator appear here.')}</div>`;
+    </section>` +
+    todoList(todos) +
+    glance([[`Days present · ${parseD(todayStr()).toLocaleDateString([], { month: 'short' })}`, `${am.present}<small>/${am.workdays}</small>`, "go('att')"], ['Hours this week', hm(workHours(u.name, weekStart(), todayStr()).total), "go('att')"],
+      ['Avg delay', avgLateWindow(u.name, 'week') + '<small> min</small>', "go('att')"], ['Open requests', openReqs, "go('req')"]]) +
+    comingUp(u);
 }
 function taskRow(x: Task, canComplete = true): string {
   return `<div class="row-item"><span class="row-ic">${ic('clipboard', 18)}</span><span class="row-main"><b>${esc(x.title)}</b><small>${x.detail ? esc(x.detail) + ' · ' : ''}${x.due ? 'Due ' + fmtD(x.due) + ' · ' : ''}from ${esc(x.by)}</small></span>
@@ -1598,9 +1617,11 @@ function opsRequests(u: User): string {
   const open = all.filter((r) => reqStatus(r) !== 'Fulfilled').length; const today = todayStr();
   const list = OPF === 'All' ? all : all.filter((r) => reqStatus(r) === OPF);
   const chip = (k: string, label: string) => `<button class="chip${OPF === k ? ' on' : ''}" aria-pressed="${OPF === k}" onclick="setOPF('${k}')">${label} <span>${k === 'All' ? all.length : all.filter((r) => reqStatus(r) === k).length}</span></button>`;
-  return pageHead('Component requests', 'From every teacher. Confirm an expected date — the teacher sees it — then mark it fulfilled.',
+  return pageHead('Component requests', 'Confirm an expected date, then mark it fulfilled.',
     `<button class="btn sm" onclick="dlRequests()">${ic('download', 16)}Excel (${open})</button><button class="btn ghost sm" onclick="openPage('kits')">${ic('package', 16)}Projects</button>`) +
-    `<h2 class="section-title">Your fulfilment KPI</h2>${opsKpiCards()}
+    (() => { const k = opsKpi(all); return glance([['Open', k.open, "setOPF('All')"], ['Overdue', k.overdue, undefined, k.overdue ? 'red' : ''],
+      ['Avg days to fulfil', k.avgDays == null ? '—' : k.avgDays.toFixed(1)], [`Within ${CONFIG.opsSlaDays} days`, k.slaPct == null ? '—' : k.slaPct + '%']]); })() +
+    `
     <div class="chips">${chip('Submitted', 'New')}${chip('In progress', 'In progress')}${chip('Fulfilled', 'Fulfilled')}${chip('All', 'All')}</div>
     ${list.length ? list.map((r) => {
       const st = reqStatus(r); const placed = (r.createdAt || '').slice(0, 10);
@@ -1653,14 +1674,30 @@ function mTeachers(u: User): string {
       ${away.map((l) => `<div class="row-item compact"><span class="avatar">${initials(l.teacher)}</span><span class="row-main"><b>${esc(l.teacher)}</b><small>${esc(l.type)} · ${fmtD(l.from)}${l.to !== l.from ? '–' + fmtD(l.to) : ''}</small></span><span class="row-end">${leaveCovers(l, today) ? badge('On leave today', 'amber') : badge('Upcoming', 'neutral')}</span></div>`).join('')}
       ${pending.length ? `<p class="hint">${pending.length} awaiting approval from Parth or Manish: ${pending.map((l) => esc(l.teacher)).join(', ')}.</p>` : ''}
     </section>` : '';
-  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button><button class="btn ghost sm" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 16)}Excel</button>`) +
-    visitTargetCard(u) + timingsCard(u) + reconCard(u) + carryCard(u) + coverTodayCard(u, names) + trackerCard(names, 'Sign-in tracker') + reqs + leaveCard + complianceCard(names) + progressCard(names) + eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30) + searchBox('tList', 'Search teachers') +
+  const month = todayStr().slice(0, 7), prev = prevMonth(month); const vs = visitStats(u.name); const pv = visitStats(u.name, prev);
+  const visitDue = (prev >= CONFIG.visitsFrom && pv.target > 0 && pv.done < pv.target && !reasonFor(u.name, prev)) || (todayStr() === lastDayOf(month) && vs.done < vs.target && !reasonFor(u.name, month));
+  const needs = (visitDue ? visitTargetCard(u) : '') + reconCard(u) + timingsCard(u) + carryCard(u);
+  const nIn = names.filter((n) => teacherAtt(n).some((a) => a.date === today && a.inTime)).length;
+  const openReqs = STORE.get('requests').filter((r) => names.includes(r.teacher) && !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected')).length;
+  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>`) +
+    (needs ? `<h2 class="section-title">Needs you</h2>${needs}` : todoList([])) +
+    glance([['Signed in today', `${nIn}<small>/${names.length}</small>`, "TRK='in';openFold('sign','render()')"], ['Not signed in', notInToday(names).length, "TRK='notin';openFold('sign','render()')", notInToday(names).length ? 'amber' : ''],
+      ['Schools visited', `${vs.done}<small>/${vs.target}</small>`, "openFold('visits')"], ['Open requests', openReqs, "openFold('reqs')"]]) +
+    coverTodayCard(u, names) +
+    `<h2 class="section-title">Your teachers</h2>` + searchBox('tList', 'Search teachers') +
     `<div class="card list" id="tList">${ts.map((t) => {
       const rag = teacherRag(t.name); const lv = leaveOn(t.name);
       return `<button class="row-item tap" data-q="${esc(t.name.toLowerCase())}" onclick="openTeacher('${esc(t.name)}')">${face('teacher', t.name)}
-        <span class="row-main"><b>${esc(t.name)}</b><small>${esc(schoolsOfTeacher(t).map((s) => s.name).join(', '))} · avg delay ${avgLate(t.name)} min</small></span>
+        <span class="row-main"><b>${esc(t.name)}</b><small>${esc(schoolsOfTeacher(t).map((s) => schoolLabel(s.name)).join(', '))}${avgLate(t.name) ? ` · avg delay ${avgLate(t.name)} min` : ''}</small></span>
         <span class="row-end">${lv ? badge('On leave', 'amber') : ''}${overdueWeeks(t.name).length ? badge('Plan not updated', 'red') : ''}${rag.avg != null ? `<span class="score">${rag.avg.toFixed(1)}</span>` : ''}${ragPill(rag.key)}${ic('chevR', 18)}</span></button>`;
-    }).join('')}</div>${scoresDl(names)}${reportCard(u)}`;
+    }).join('')}</div>` +
+    fold('sign', 'Sign-ins', trackerCard(names, 'Sign-in tracker'), '', 'clock') +
+    fold('visits', 'School visits', visitDue ? '' : visitTargetCard(u), `${vs.done} of ${vs.target}`, 'pin') +
+    fold('reqs', 'Component requests', reqs, String(openReqs), 'package') +
+    fold('leave', 'Leave', leaveCard, '', 'calx') +
+    fold('plan', 'Lesson plan', complianceCard(names) + progressCard(names), '', 'book') +
+    fold('soon', 'Coming up', eventsCard(u, 'School events · next 2 weeks') + birthdayCard(u, 30), '', 'calendar') +
+    fold('dl', 'Reports & downloads', `<button class="btn ghost block" onclick="reportCoordTeachers('${esc(u.name)}')">${ic('download', 18)}All my teachers (Excel)</button>` + scoresDl(names) + reportCard(u), '', 'download');
 }
 // Cover happening today that involves a coordinator's teachers or schools.
 function coverTodayCard(u: User, names: string[]): string {
@@ -2012,32 +2049,33 @@ function cOverview(u: User): string {
   const leaves = STORE.get('leaves'); const onLeave = leaves.filter((l) => l.status === 'Approved' && leaveCovers(l, today)); const pending = leaves.filter((l) => l.status === 'Pending');
   const seg = (k: RagOrNone, label: string) => c[k] ? `<span class="seg-${k}" style="width:${(c[k] / n) * 100}%" title="${label}: ${c[k]}"></span>` : '';
   const modWait = isTop(u) ? STORE.get('planModules').filter((M) => M.pending).length + STORE.get('planEdits').filter((e) => e.pending).length : 0;
+  const present = presentToday(ts.map((t) => t.name));
+  const late = isTop(u) ? STORE.get('requests').filter((r) => r.special && !r.decidedAt && r.status !== 'Rejected' && !r.fulfilledAt).length : 0;
+  const overdue = forOps(STORE.get('requests').filter((r) => !r.fulfilledAt && r.status !== 'Fulfilled')).filter(reqOverdue).length;
+  const todos: Todo[] = [
+    ...safety.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f): Todo => ({ icon: 'alert', tone: 'err', title: `Safety concern · ${esc(f.teacher)}`, sub: `${esc(schoolLabel(schoolName(f.school)))} · ${fmtD(f.date)} · flagged by ${esc(f.mod)}${f.note ? ` · “${esc(f.note)}”` : ''}`, fn: `openTeacher('${esc(f.teacher)}')` })),
+    ...(isTop(u) && pending.length ? [{ icon: 'calx', title: plural(pending.length, 'leave request') + ' to approve', sub: pending.slice(0, 3).map((l) => esc(l.teacher)).join(', ') + (pending.length > 3 ? '…' : ''), fn: "go('leave')" }] : []),
+    ...(late ? [{ icon: 'package', title: plural(late, 'late component request') + ' to approve', sub: 'Raised after the 5th', fn: "REQK='approval';openFold('reqs','render()')" }] : []),
+    ...(modWait ? [{ icon: 'clipboard', title: plural(modWait, 'lesson plan change') + ' to approve', fn: "openPage('modules')" }] : []),
+    ...(overdue ? [{ icon: 'clock', tone: 'err' as const, title: plural(overdue, 'component request') + ' overdue with Operations', sub: 'Past the expected date', fn: "REQK='overdue';openFold('reqs','render()')" }] : []),
+  ];
   return pageHead('Network overview', `All schools · ${fmtLong(today)}`) +
-    (modWait ? `<button class="notice brand as-btn" onclick="openPage('modules')">${ic('clipboard', 18)}<span><b>${plural(modWait, 'lesson plan change')} waiting for your approval</b> — tap to review.</span></button>` : '') +
-    `<section class="card hero present-hero">${ring(presentToday(ts.map((t) => t.name)), ts.length, `${presentToday(ts.map((t) => t.name))} of ${ts.length} teachers present`, 120, true)}
-      <div><b>Teachers present</b><span>${onLeave.length} on approved leave<br>${Math.max(0, ts.length - presentToday(ts.map((t) => t.name)) - onLeave.length)} not checked in yet</span>
-      <button class="link-btn" onclick="openSchools()">By school →</button></div></section>
-    <div class="kpis kpis-3">${kpiBtn('Teachers', ts.length, 'users', "go('teachers')")}${seesAll(u) ? kpiBtn('Coordinators', STORE.get('moderators').length, 'briefcase', "go('coords')") : kpi('Coordinators', STORE.get('moderators').length, 'briefcase')}${kpiBtn('Schools', STORE.get('schools').length, 'home', 'openSchools()').replace('class="stat tap"', 'class="stat tap brand"')}</div>
-    <h2 class="section-title">Teacher status</h2>
+    todoList(todos) +
+    glance([['Present today', `${present}<small>/${ts.length}</small>`, 'openSchools()'], ['On leave', onLeave.length, seesAll(u) ? "openFold('leave')" : undefined],
+      ['Visits this month', month, seesAll(u) ? "openFold('visits')" : undefined], ['Schools', STORE.get('schools').length, 'openSchools()']]) +
+    `    <h2 class="section-title">Teacher status</h2>
     <section class="card"><div class="stack" role="img" aria-label="Green ${c.green}, Amber ${c.amber}, Red ${c.red}, Not rated ${c.none}">${seg('green', 'Green')}${seg('amber', 'Amber')}${seg('red', 'Red')}${seg('none', 'Not rated')}</div>
       <div class="legend">${(['green', 'amber', 'red', 'none'] as RagOrNone[]).map((k) => `<span><i class="seg-${k}"></i><b>${c[k]}</b>${k === 'green' ? 'On track' : k === 'amber' ? 'Coaching needed' : k === 'red' ? 'Urgent' : 'Not rated'}</span>`).join('')}</div></section>
-    ${safety.length ? `<div class="notice err">${ic('alert', 18)}<span><b>${safety.length} safety concern${safety.length > 1 ? 's' : ''} flagged</b> — escalate immediately. Tap one to see the review.</span></div>
-      <div class="card list">${safety.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f) => `<button class="row-item tap" onclick="openTeacher('${esc(f.teacher)}')"><span class="avatar">${initials(f.teacher)}</span>
-        <span class="row-main"><b>${esc(f.teacher)}</b><small>${esc(schoolLabel(schoolName(f.school)))} · ${fmtD(f.date)} · flagged by ${esc(f.mod)}${f.note ? ` · “${esc(f.note)}”` : ''}</small></span><span class="row-end">${ragPill(f.rag)}${ic('chevR', 18)}</span></button>`).join('')}</div>` : ''}
-    ${seesAll(u) ? `<section class="card split"><div>${kpi('On leave today', onLeave.length, 'calx')}</div><div>${kpi(isTop(u) ? 'Leave awaiting you' : 'Leave awaiting approval', pending.length, 'clock', pending.length ? 'amber' : '')}</div>
-      ${pending.length ? `<button class="btn block${isTop(u) ? '' : ' ghost'}" onclick="go('leave')">${isTop(u) ? 'Review leave' : 'See leave'}</button>` : ''}</section>` : ''}
-    ${seesAll(u) ? trackerCard(ts.map((t) => t.name), 'Sign-in tracker · all teachers') : ''}
-    ${seesAll(u) ? coordVisitsCard() : ''}
-    ${pendingReqsCard(u)}
-    <h2 class="section-title">Operations · fulfilment</h2>${opsKpiCards("REQK='';setReqk('overdue');document.querySelector('.kpis.reqs')?.scrollIntoView({behavior:'smooth'})")}
-    ${seesAll(u) ? specialReqCard(u) : ''}
-    ${backupCard(u)}
-    ${eventsCard(u, 'School events · next 2 weeks')}
-    ${canSeeProfiles(u) ? birthdayCard(u, 14) : ''}
-    <h2 class="section-title">Needs attention</h2>
+    <h2 class="section-title">Teachers needing attention</h2>
     <div class="card list">${attention.length ? attention.slice(0, 10).map(({ t, fb }) => `<button class="row-item tap" onclick="openTeacher('${esc(t.name)}')"><span class="avatar">${initials(t.name)}</span>
       <span class="row-main"><b>${esc(t.name)}</b><small>${esc(t.mod)} · ${esc(fb.judgement.action)} · ${fmtD(fb.date)}</small></span><span class="row-end">${ragPill(fb.rag)}${ic('chevR', 18)}</span></button>`).join('')
-      : empty('check', 'No amber or red teachers', 'Teachers flagged in their latest visit appear here.')}</div>`;
+      : empty('check', 'No amber or red teachers', 'Teachers flagged in their latest visit appear here.')}</div>` +
+    (seesAll(u) ? fold('visits', 'Coordinator visits', coordVisitsCard(), String(STORE.get('moderators').length), 'briefcase') + fold('sign', 'Sign-ins', trackerCard(ts.map((t) => t.name), 'Sign-in tracker · all teachers'), `${present} of ${ts.length} in`, 'clock')
+      + fold('leave', 'Leave', `<section class="card split"><div>${kpi('On leave today', onLeave.length, 'calx')}</div><div>${kpi(isTop(u) ? 'Awaiting you' : 'Awaiting approval', pending.length, 'clock', pending.length ? 'amber' : '')}</div>
+        <button class="btn block${isTop(u) ? '' : ' ghost'}" onclick="go('leave')">${isTop(u) ? 'Review leave' : 'See leave'}</button></section>`, String(pending.length || ''), 'calx') : '') +
+    fold('reqs', 'Component requests', pendingReqsCard(u) + `<h2 class="section-title">Operations · fulfilment</h2>${opsKpiCards("REQK='';setReqk('overdue')")}` + (seesAll(u) ? specialReqCard(u) : ''), '', 'package') +
+    fold('soon', 'Coming up', eventsCard(u, 'School events · next 2 weeks') + (canSeeProfiles(u) ? birthdayCard(u, 14) : ''), '', 'calendar') +
+    fold('data', 'Data & backups', backupCard(u), '', 'download');
 }
 function cTeachers(u: User): string {
   const order: Record<RagOrNone, number> = { red: 0, amber: 1, green: 2, none: 3 };

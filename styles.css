@@ -1,3 +1,5 @@
+/* Hallmark · redesign: full · scope: app · shape: app screen · brand kept (Robobox yellow, ink, existing tokens) · homes lead with Needs you, one figures strip, then the signature list; the rest folds */
+/* critique: the old homes stacked every card at equal weight (coordinator 4,400px); now one action list, one strip, folds for the rest */
 /* Robobox Teacher Excellence — design system. Light only (by request). */
 :root{
   --bg:#F5F6F8; --surface:#FFFFFF; --surface-2:#F8F9FB; --sunken:#EEF0F3;
@@ -941,3 +943,43 @@ button.prog .prog-top>.i{flex:none}
 .org-group[open] .org-count .i{transform:rotate(90deg)}
 .org-teachers{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:16px 8px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
 .org-teachers .org-face{width:52px;height:52px;font-size:16px}
+
+/* ---- Home: Needs you · At a glance · folds ---- */
+.date-line{margin:6px 2px -4px;font-size:14px;color:var(--muted)}
+.section-title .count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:var(--brand);color:var(--brand-ink);font-size:13px;font-weight:700;vertical-align:2px;margin-left:6px;letter-spacing:0}
+.todo{padding:2px 16px}
+.todo .row-item{min-height:62px}
+.todo .row-item:last-child{border-bottom:0}
+.todo-ic{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--brand-soft);color:var(--brand-ink)}
+.todo-ic.err{background:var(--red-soft);color:var(--red)}
+.todo-ic.info{background:var(--blue-soft);color:var(--blue)}
+.todo-done{display:flex;align-items:center;gap:12px;color:var(--green);padding:14px 18px}
+.todo-done b{display:block;color:var(--ink);font-size:15.5px}
+.todo-done small{color:var(--muted);font-size:13.5px}
+.glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;gap:0}
+.g-cell{display:flex;flex-direction:column;justify-content:space-between;gap:4px;min-width:0;min-height:76px;padding:10px 10px 8px;border:0;border-radius:var(--r);background:none;text-align:left;color:inherit}
+.g-cell+.g-cell{border-left:1px solid var(--line-2);border-radius:0}
+.g-cell:first-child{border-radius:var(--r) 0 0 var(--r)}
+.g-cell:last-child{border-radius:0 var(--r) var(--r) 0}
+.g-cell.tap:hover{background:var(--surface-2)}
+.g-cell.tap:active{transform:scale(.97)}
+.g-n{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.g-n small{font-size:13px;font-weight:600;color:var(--muted)}
+.g-l{font-size:12px;line-height:1.25;color:var(--muted)}
+.g-cell.red .g-n{color:var(--red)}
+.g-cell.amber .g-n{color:var(--amber)}
+@media(max-width:350px){.glance{grid-template-columns:repeat(2,minmax(0,1fr))}.g-cell:nth-child(3){border-left:0}}
+details.fold{border-top:1px solid var(--line)}
+details.fold:last-of-type{border-bottom:1px solid var(--line);margin-bottom:12px}
+.section-title+details.fold,.card+details.fold{margin-top:22px}
+.fold>summary{display:flex;align-items:center;gap:12px;min-height:58px;padding:0 4px;list-style:none;cursor:pointer;font-size:15.5px;color:var(--ink-2)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary b{flex:1;font-weight:650;color:var(--ink)}
+.fold-meta{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.fold-chev{display:grid;color:var(--muted);transition:transform .2s var(--ease)}
+.fold[open] .fold-chev{transform:rotate(90deg)}
+.fold-body{padding:0 0 14px}
+.fold-body>.section-title:first-child{display:none}
+.fold-body .section-title{font-size:15px;margin:14px 4px 8px}
+@media(prefers-reduced-motion:reduce){.fold-chev{transition:none}.g-cell.tap:active{transform:none}}
+.checkin .fence{height:180px}
