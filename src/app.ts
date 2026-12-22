@@ -1619,8 +1619,8 @@ function opsRequests(u: User): string {
   const chip = (k: string, label: string) => `<button class="chip${OPF === k ? ' on' : ''}" aria-pressed="${OPF === k}" onclick="setOPF('${k}')">${label} <span>${k === 'All' ? all.length : all.filter((r) => reqStatus(r) === k).length}</span></button>`;
   return pageHead('Component requests', 'Confirm an expected date, then mark it fulfilled.',
     `<button class="btn sm" onclick="dlRequests()">${ic('download', 16)}Excel (${open})</button><button class="btn ghost sm" onclick="openPage('kits')">${ic('package', 16)}Projects</button>`) +
-    (() => { const k = opsKpi(all); return glance([['Open', k.open, "setOPF('All')"], ['Overdue', k.overdue, undefined, k.overdue ? 'red' : ''],
-      ['Avg days to fulfil', k.avgDays == null ? '—' : k.avgDays.toFixed(1)], [`Within ${CONFIG.opsSlaDays} days`, k.slaPct == null ? '—' : k.slaPct + '%']]); })() +
+    (() => { const k = opsKpi(all); return glance([['Overdue', `${k.overdue}<small>/${k.open} open</small>`, undefined, k.overdue ? 'red' : ''],
+      ['Avg days to fulfil', k.avgDays == null ? '—' : k.avgDays.toFixed(1)], [`Within ${CONFIG.opsSlaDays} days`, k.slaPct == null ? '—' : k.slaPct + '%'], ['Expected dates kept', k.etaPct == null ? '—' : k.etaPct + '%']]); })() +
     `
     <div class="chips">${chip('Submitted', 'New')}${chip('In progress', 'In progress')}${chip('Fulfilled', 'Fulfilled')}${chip('All', 'All')}</div>
     ${list.length ? list.map((r) => {
