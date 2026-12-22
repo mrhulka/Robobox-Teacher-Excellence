@@ -202,6 +202,17 @@ function reconReminder(): void {
   if ($gone) locked(function () use ($gone) { global $DATA; $subs = readJson("$DATA/subs.json", []); foreach ($gone as $g) unset($subs[$g]); writeJson("$DATA/subs.json", $subs); });
 }
 reconReminder();
+// One-off location fixes from Robobox, applied once on the server so every phone picks them up (and later pin moves still win).
+function fixSchoolLoc(string $id, float $lat, float $lng, string $tag): void {
+  global $DATA; $flag = "$DATA/loc-$tag"; if (is_file($flag)) return;
+  locked(function () use ($id, $lat, $lng, $flag) {
+    global $DATA; if (is_file($flag)) return; touch($flag);
+    $st = readJson("$DATA/state.json", ['v' => 0, 'data' => []]); $st['v']++;
+    $st['data']['schools'][$id] = array_merge($st['data']['schools'][$id] ?? ['id' => $id], ['lat' => $lat, 'lng' => $lng, '_v' => $st['v']]);
+    writeJson("$DATA/state.json", $st);
+  });
+}
+fixSchoolLoc('s12', 19.025730, 73.091492, 'ris-2026-12');
 
 // The service worker, woken by a push, asks which notes it was for. The endpoint is the subscription's secret.
 if ($a === 'inbox' && $method === 'POST') {

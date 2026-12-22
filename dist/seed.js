@@ -155,8 +155,8 @@ const SEED = {
             "mod": "APARNA",
             "mapLink": "https://maps.app.goo.gl/jCae4em52AeKtiNr8",
             "locNote": "",
-            "lat": 19.025946,
-            "lng": 73.091576,
+            "lat": 19.02573,
+            "lng": 73.091492,
             "teachers": [
                 "SNEHAL B",
                 "JAGRUTI G"
