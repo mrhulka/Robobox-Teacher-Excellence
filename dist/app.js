@@ -1064,8 +1064,8 @@ function dayState(name, iso, first) {
 function hoursKpis(name, month) {
     const w = workHours(name, month + '-01', lastDayOf(month));
     const wk = workHours(name, weekStart(), todayStr());
-    return `<h2 class="section-title">Working hours · ${monthName(month)}</h2><p class="hint">All of a day's check-ins add up, so signing out by mistake and checking in again loses nothing.</p>
-    <div class="kpis three">${kpi('This week', hm(wk.total), 'clock')}${kpi('Avg / day', w.days ? hm(w.perDay) : '—', 'calendar')}${kpi('Avg / week', w.days ? hm(w.perWeek) : '—', 'chart')}</div>`;
+    return `<h2 class="section-title">Working hours · ${monthName(month)}</h2>` + glance([['This week', hm(wk.total)], ['Avg per day', w.days ? hm(w.perDay) : '—'], ['Avg per week', w.days ? hm(w.perWeek) : '—']]) +
+        `<p class="hint">All of a day's check-ins add up, so a sign-out by mistake loses nothing.</p>`;
 }
 function tAttendance(u) {
     return pageHead('Attendance', `Late is measured against your approved school timings (My profile). Check in within ${CONFIG.geofenceMeters} m of school.`) +
@@ -1102,18 +1102,14 @@ function attStatus(u) {
       <div class="cal-grid">${cells.join('')}</div>
       <div class="att-legend">${['present', 'late', 'absent', 'leave', 'holiday'].map((st) => `<span><i class="att-day ${st}"></i><b>${counts[st] || 0}</b>${DAY_LABEL[st]}</span>`).join('')}</div>
     </section>
-    <div class="kpis three">
-      ${kpi('Avg delay · this week', avgLateWindow(u.name, 'week') + ' min', 'clock')}
-      ${kpi('Avg delay · this month', avgLateWindow(u.name, 'month') + ' min', 'calendar')}
-      ${kpi('Avg delay · all time', avgLate(u.name) + ' min', 'chart')}
-    </div>
+    <h2 class="section-title">Average delay</h2>${glance([['This week', avgLateWindow(u.name, 'week') + '<small> min</small>'], ['This month', avgLateWindow(u.name, 'month') + '<small> min</small>'], ['All time', avgLate(u.name) + '<small> min</small>']])}
     ${hoursKpis(u.name, prefix)}
     <h2 class="section-title">Check-ins</h2>
     <div class="card flush">${monthRecs.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Delay</th><th>School</th></tr></thead><tbody>
       ${monthRecs.map((a) => `<tr><td>${fmtD(a.date)}</td><td class="num">${fmtT(a.inTime)}</td><td class="num">${fmtT(a.outTime)}${a.outEarly ? `<br><small>${a.outEarly} min early</small>` : ''}${a.outOver ? `<br><small>${a.outOver} min late working</small>` : ''}${reconNote(a)}</td><td class="num">${a.outTime ? hm(sessMins(a)) : '—'}</td><td class="num">${firstIns(monthRecs.filter((x) => x.date === a.date))[0] !== a ? badge('Back in', 'amber') : a.inLate ? a.inLate + ' min' : badge('On time', 'green')}</td>
         <td>${esc(schoolName(a.inSchool))}${a.outSchool && a.outSchool !== a.inSchool ? ' → ' + esc(schoolName(a.outSchool)) : ''}</td></tr>`).join('')}</tbody></table></div>`
         : empty('clock', 'No check-ins this month', 'Check in from Home when you reach school.')}</div>
-    ${missCard(u.name, prefix, true)}${reportCard(u)}`;
+    ${missCard(u.name, prefix, true)}${fold('rep', 'Monthly report', reportCard(u), 'PDF', 'download')}`;
 }
 // Leave form + own history. Used by teachers (inside Attendance) and coordinators (Leave tab).
 function leaveSection(u) {
@@ -2335,16 +2331,11 @@ function perfInner(name) {
       ${reviewPoints(f)}
     </div>`;
     }).reverse().join(''); // newest visit first
-    return `<div class="kpis">
-      <div class="stat"><div class="stat-top"><span class="stat-ic">${ic('chart', 16)}</span><span class="stat-l">Trend</span></div><div class="stat-n sm">${trend}</div></div>
-      ${kpi('Avg score', scored.length ? (scored.reduce((a, b) => a + b.score, 0) / scored.length).toFixed(1) : '—', 'target')}
-      ${kpi('Delay · week', avgLateWindow(name, 'week') + ' min', 'clock')}
-      ${kpi('Delay · month', avgLateWindow(name, 'month') + ' min', 'calendar')}
-    </div>
+    return `${glance([['Trend', `<span class="g-trend">${trend}</span>`], ['Avg score', scored.length ? (scored.reduce((a, b) => a + b.score, 0) / scored.length).toFixed(1) : '—'],
+        ['Delay this week', avgLateWindow(name, 'week') + '<small> min</small>'], ['Delay this month', avgLateWindow(name, 'month') + '<small> min</small>']])}
     ${hoursKpis(name, todayStr().slice(0, 7))}
     <h2 class="section-title">Visit history · newest first</h2>
-    <div class="card">${fb.length ? rows : empty('pin', 'No visits yet', 'Scores and action plans appear after a classroom visit.')}</div>
-    ${scoresDl([name], name)}`;
+    <div class="card">${fb.length ? rows : empty('pin', 'No visits yet', 'Scores and action plans appear after a classroom visit.')}</div>`;
 }
 /* ---- visit scores: a heading's score = average of its points (N/A left out) ---- */
 function pillarAvg(f, id) {
@@ -2401,7 +2392,7 @@ function teacherDetail(u, name) {
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
         perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + timingNow(name) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + planHistory(name) +
-        (u.role === 'mod' || isTop(u) ? `<button class="btn ghost block" onclick="reportTeacher('${esc(name)}')">${ic('download', 18)}Download ${esc(name)}'s Excel — everything</button>` : '') +
+        fold('tdl', 'Downloads', (u.role === 'mod' || isTop(u) ? `<button class="btn ghost block" onclick="reportTeacher('${esc(name)}')">${ic('download', 18)}${esc(name)}'s Excel — everything</button>` : '') + scoresDl([name], name), 'Excel', 'download') +
         (u.role === 'mod' ? `<h2 class="section-title">Tasks</h2>
       <section class="card"><label class="field-l" for="tkTitle">Assign a task</label><input id="tkTitle" placeholder="e.g. Submit Module 3 lesson plan">
         <div class="grid2"><div><label class="field-l" for="tkDue">Due</label><input id="tkDue" type="date" min="${todayStr()}"></div><div><label class="field-l" for="tkDetail">Detail</label><input id="tkDetail" placeholder="Optional"></div></div>
@@ -2445,10 +2436,8 @@ function mVisit(u) {
       ${inNow ? `<button class="btn block dark" onclick="checkOutSchool('${ci.id}')">${ic('logout', 18)}Check out of ${esc(schoolLabel(schoolName(ci.school)))}</button>`
             : `<button class="btn block cta" onclick="checkInSchool()">${ic('login', 18)}Check in at this school</button>`}
     </section>
-    ${notVisitedCard(u)}
-    <h2 class="section-title">School locations · ${schools.filter((s) => s.lat != null).length}/${schools.length} set</h2>
-    <p class="hint">Check-ins work only within ${CONFIG.geofenceMeters} m of these points. Paste the school's Google Maps link, or stand at the gate and use your location.</p>
-    ${schoolLocations(schools)}
+    ${fold('nv', "Couldn't visit a school?", notVisitedCard(u), '', 'alert')}
+    ${fold('locs', 'School locations', `<p class="hint">Check-ins work only within ${CONFIG.geofenceMeters} m of these points. Paste the school's Google Maps link, or stand at the gate and use your location.</p>${schoolLocations(schools)}`, `${schools.filter((s) => s.lat != null).length} of ${schools.length} set`, 'pin')}
     <h2 class="section-title">Recent check-ins</h2>
     <div class="card list">${STORE.get('modCheckins').filter((c) => c.mod === u.name).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6).map(checkinRow).join('') || empty('pin', 'No check-ins yet', 'Each school you check in at appears here with the time you reached it.')}</div>
     <h2 class="section-title">Recent reviews</h2>
@@ -2770,7 +2759,7 @@ function cTeachers(u) {
         return pageHead('Teachers', 'Profiles of every teacher and coordinator, and upcoming birthdays.', `<button class="btn ghost sm" onclick="reportProfiles()">${ic('download', 16)}Profiles</button>`) + tabs + profilesAdmin();
     if (CTS === 'plans')
         return pageHead('Teachers', 'Lesson plan progress — Theory and Activity ticked separately, by standard. Add modules from the menu (tap your photo) → Modules.') + tabs + plansAdmin(u);
-    return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.', `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}<button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}Teachers</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log</button>`) +
+    return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.', `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}`) +
         tabs + searchBox('tTable', 'Search teacher or coordinator') +
         `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th>Coordinator</th><th class="num">Visits</th><th class="num">Score</th><th class="num">Growth</th><th>Status</th></tr></thead><tbody id="tTable">
     ${ts.map(({ t, rag }) => {
@@ -2779,7 +2768,7 @@ function cTeachers(u) {
       <td><b>${esc(t.name)}</b></td><td>${esc(t.mod)}</td><td class="num">${rag.visits}</td><td class="num">${rag.avg != null ? rag.avg.toFixed(1) : '—'}</td>
       <td class="num">${g == null ? '—' : `<span class="delta ${g > 0.05 ? 'up' : g < -0.05 ? 'down' : ''}">${g > 0 ? '+' : ''}${g.toFixed(1)}</span>`}</td><td>${ragPill(rag.key)}</td></tr>`;
         }).join('')}
-    </tbody></table></div></div>${scoresDl(STORE.get('teachers').map((t) => t.name))}`;
+    </tbody></table></div></div>${fold('cdl', 'Downloads', `<div class="btn-row"><button class="btn ghost sm" onclick="reportAllTeachers()">${ic('download', 16)}All teachers (Excel)</button><button class="btn ghost sm" onclick="reportVisits()">${ic('download', 16)}Visit log (Excel)</button></div>` + scoresDl(STORE.get('teachers').map((t) => t.name)), 'Excel', 'download')}`;
 }
 function cCoords(u) {
     if (!seesAll(u))
@@ -2798,7 +2787,7 @@ function cCoords(u) {
         ${(() => { const c = STORE.get('modCheckins').filter((x) => x.mod === m).sort((a, b) => b.at.localeCompare(a.at))[0]; return c ? `<p class="hint">${ic('pin', 14)} Last check-in: <b>${esc(schoolName(c.school))}</b> · ${fmtD(c.date)}, ${fmtT(c.at)}</p>` : ''; })()}
         <div class="legend tight">${['green', 'amber', 'red'].map((k) => `<span><i class="seg-${k}"></i><b>${c[k]}</b>${cap(k)}</span>`).join('')}</div></section>`;
         }).join('')}</div>
-    ${isTop(u) ? `<h2 class="section-title">School locations · ${STORE.get('schools').filter((s) => s.lat != null).length}/${STORE.get('schools').length} set</h2>${schoolLocations(STORE.get('schools'))}` : ''}`;
+    ${isTop(u) ? fold('locs', 'School locations', schoolLocations(STORE.get('schools')), `${STORE.get('schools').filter((s) => s.lat != null).length} of ${STORE.get('schools').length} set`, 'pin') : ''}`;
 }
 let LVF = 'Pending';
 function setLVF(k) { LVF = k; render(); }
