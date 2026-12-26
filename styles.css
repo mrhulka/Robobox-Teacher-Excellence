@@ -103,7 +103,7 @@
   --c-fbfaf6:#FBFAF6;
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
@@ -1051,7 +1051,7 @@ button.prog .prog-top>.i{flex:none}
 .g-cell:last-child{border-radius:0 var(--r) var(--r) 0}
 .g-cell.tap:hover{background:var(--surface-2)}
 .g-cell.tap:active{transform:scale(.97)}
-.g-n{white-space:nowrap;font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.g-n{font-size:21px;overflow-wrap:anywhere;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
 .g-n small{font-size:13px;font-weight:600;color:var(--muted)}
 .g-l{font-size:12px;line-height:1.25;color:var(--muted)}
 .g-cell.red .g-n{color:var(--red)}
@@ -1080,3 +1080,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .fold-body #nvCard>.card-title{display:none}
 .g-trend .trend{font-size:15px}
 .stat-n{font-variant-numeric:tabular-nums}
+.safety-open{border-color:var(--red-soft);box-shadow:inset 4px 0 0 var(--red)}
+.safety-open .card-head b{display:flex;align-items:center;gap:8px;color:var(--red)}
+/* ---- Overflow guards: nothing pushes past its box or the screen ---- */
+body{overflow-x:clip}
+h1,h2,.section-title{overflow-wrap:break-word;min-width:0}
+.btn{max-width:100%;white-space:normal;text-align:center;line-height:1.25}
+.g-cell{overflow:hidden}
+.g-trend{display:block;font-size:14px;font-weight:650;line-height:1.25;letter-spacing:0;white-space:normal}
+.g-trend .trend{font-size:inherit;white-space:normal}
+.row-main,.row-main b,.row-main small{min-width:0;overflow-wrap:anywhere}

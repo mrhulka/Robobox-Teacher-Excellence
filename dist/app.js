@@ -2260,7 +2260,9 @@ function mTeachers(u) {
     const vs = visitStats(u.name);
     const pv = visitStats(u.name, prev);
     const visitDue = (prev >= CONFIG.visitsFrom && pv.target > 0 && pv.done < pv.target && !reasonFor(u.name, prev)) || (todayStr() === lastDayOf(month) && vs.done < vs.target && !reasonFor(u.name, month));
-    const needs = (visitDue ? visitTargetCard(u) : '') + reconCard(u) + timingsCard(u) + carryCard(u);
+    const sOpen = STORE.get('feedback').filter((f) => f.safety && !f.safetyFix && names.includes(f.teacher)).sort((a, b) => b.date.localeCompare(a.date));
+    const needs = (sOpen.length ? todoList(sOpen.map((f) => ({ icon: 'alert', tone: 'err', title: `Safety concern · ${esc(f.teacher)}`, sub: `${esc(schoolLabel(schoolName(f.school)))} · ${fmtD(f.date)}${f.note ? ` · “${esc(f.note)}”` : ''}`, fn: `openTeacher('${esc(f.teacher)}')`, end: '<span class="link-btn">Resolve</span>' })), 'Safety concerns') : '')
+        + (visitDue ? visitTargetCard(u) : '') + reconCard(u) + timingsCard(u) + carryCard(u);
     const nIn = names.filter((n) => teacherAtt(n).some((a) => a.date === today && a.inTime)).length;
     const openReqs = STORE.get('requests').filter((r) => names.includes(r.teacher) && !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected')).length;
     return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>`) +
@@ -2301,7 +2303,7 @@ function reviewPoints(f) {
     <div class="pt"><span>Can teach independently?</span><b>${esc(f.judgement.independence || '—')}</b></div>
     <div class="pt"><span>Area to improve</span><b>${esc(f.judgement.improvement || '—')}</b></div>
     <div class="pt"><span>Action</span><b>${esc(f.judgement.action || '—')}</b></div>
-    ${f.students ? `<div class="pt"><span>Students in class</span><b>${f.students}</b></div>` : ''}${f.safety ? `<div class="pt"><span>Safety concern</span><b class="r">Flagged</b></div>` : ''}
+    ${f.students ? `<div class="pt"><span>Students in class</span><b>${f.students}</b></div>` : ''}${f.safety ? `<div class="pt"><span>Safety concern</span><b class="${f.safetyFix ? 'g' : 'r'}">${f.safetyFix ? 'Resolved' : 'Flagged'}</b></div>${f.safetyFix ? `<p class="pt-note"><b>Resolved by ${esc(f.safetyFix.by)} · ${fmtD(f.safetyFix.at.slice(0, 10))}</b> ${esc(f.safetyFix.note)}</p>` : ''}` : ''}
     ${f.note ? `<p class="pt-note"><b>Observation</b> ${esc(f.note)}</p>` : ''}</details>`;
 }
 // teachers never see scores.
@@ -2391,7 +2393,7 @@ function teacherDetail(u, name) {
         pageHead(esc(name), esc(schoolsOfTeacher(t).map((s) => s.name).join(', ')) + (u.role === 'ceo' ? ` · Coordinator ${esc(t.mod)}` : '')) +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
-        perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + timingNow(name) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + planHistory(name) +
+        safetyCard(u, name) + perfInner(name) + missCard(name, todayStr().slice(0, 7), false) + timingNow(name) + (u.role === 'mod' || canSeeProfiles(u) ? profileBlock(name) : '') + planHistory(name) +
         fold('tdl', 'Downloads', (u.role === 'mod' || isTop(u) ? `<button class="btn ghost block" onclick="reportTeacher('${esc(name)}')">${ic('download', 18)}${esc(name)}'s Excel — everything</button>` : '') + scoresDl([name], name), 'Excel', 'download') +
         (u.role === 'mod' ? `<h2 class="section-title">Tasks</h2>
       <section class="card"><label class="field-l" for="tkTitle">Assign a task</label><input id="tkTitle" placeholder="e.g. Submit Module 3 lesson plan">
@@ -2714,7 +2716,7 @@ function cOverview(u) {
     const n = ts.length || 1;
     const today = todayStr();
     const visits = STORE.get('feedback');
-    const safety = visits.filter((f) => f.safety);
+    const safety = visits.filter((f) => f.safety && !f.safetyFix);
     const month = visits.filter((f) => f.date.startsWith(today.slice(0, 7))).length;
     const attention = ts.map((t) => ({ t, fb: teacherFeedback(t.name)[0] })).filter((x) => x.fb && (x.fb.rag === 'red' || x.fb.rag === 'amber'))
         .sort((a, b) => (a.fb.rag === 'red' ? 0 : 1) - (b.fb.rag === 'red' ? 0 : 1));
@@ -2727,7 +2729,7 @@ function cOverview(u) {
     const late = isTop(u) ? STORE.get('requests').filter((r) => r.special && !r.decidedAt && r.status !== 'Rejected' && !r.fulfilledAt).length : 0;
     const overdue = forOps(STORE.get('requests').filter((r) => !r.fulfilledAt && r.status !== 'Fulfilled')).filter(reqOverdue).length;
     const todos = [
-        ...safety.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f) => ({ icon: 'alert', tone: 'err', title: `Safety concern · ${esc(f.teacher)}`, sub: `${esc(schoolLabel(schoolName(f.school)))} · ${fmtD(f.date)} · flagged by ${esc(f.mod)}${f.note ? ` · “${esc(f.note)}”` : ''}`, fn: `openTeacher('${esc(f.teacher)}')` })),
+        ...safety.slice().sort((a, b) => b.date.localeCompare(a.date)).map((f) => ({ icon: 'alert', tone: 'err', title: `Safety concern · ${esc(f.teacher)}`, sub: `${esc(schoolLabel(schoolName(f.school)))} · ${fmtD(f.date)} · flagged by ${esc(f.mod)}${f.note ? ` · “${esc(f.note)}”` : ''}`, fn: `openTeacher('${esc(f.teacher)}')`, end: '<span class="link-btn">Resolve</span>' })),
         ...(isTop(u) && pending.length ? [{ icon: 'calx', title: plural(pending.length, 'leave request') + ' to approve', sub: pending.slice(0, 3).map((l) => esc(l.teacher)).join(', ') + (pending.length > 3 ? '…' : ''), fn: "go('leave')" }] : []),
         ...(late ? [{ icon: 'package', title: plural(late, 'late component request') + ' to approve', sub: 'Raised after the 5th', fn: "REQK='approval';openFold('reqs','render()')" }] : []),
         ...(modWait ? [{ icon: 'clipboard', title: plural(modWait, 'lesson plan change') + ' to approve', fn: "openPage('modules')" }] : []),
@@ -4475,5 +4477,37 @@ function saveKit() {
         STORE.add('kits', { id, ...rec });
     KED = '';
     flash('ok', `${name} saved · teachers see it in their request form now.`);
+    render();
+}
+/* ---- Safety concerns: flagged in a review, resolved and closed by the coordinator or Parth/Manish ---- */
+const canResolveSafety = (u, teacher) => { var _a; return isTop(u) || (u.role === 'mod' && ((_a = STORE.teacher(teacher)) === null || _a === void 0 ? void 0 : _a.mod) === u.name); };
+function safetyCard(u, name) {
+    const open = STORE.get('feedback').filter((f) => f.teacher === name && f.safety && !f.safetyFix).sort((a, b) => b.date.localeCompare(a.date));
+    if (!open.length)
+        return '';
+    return open.map((f) => {
+        var _a;
+        return `<section class="card safety-open"><div class="card-head"><b>${ic('alert', 18)} Safety concern · open</b><span class="muted">${fmtD(f.date)}</span></div>
+    <p class="hint" style="margin-top:0">${esc(schoolLabel(schoolName(f.school)))} · flagged by ${esc(f.mod)}${f.note ? ` · “${esc(f.note)}”` : ''}</p>
+    ${canResolveSafety(u, name) ? `<label class="field-l" for="sf_${f.id}">What was done to fix it? <span class="req-tag">Required</span></label>
+      <textarea id="sf_${f.id}" rows="2" placeholder="e.g. Wiring taped down and moved away from desks; checked with the school on Dec 18"></textarea><p class="err" id="sf_${f.id}Err" role="alert"></p>
+      <button class="btn block" onclick="resolveSafety('${f.id}')">${ic('check', 18)}Mark resolved and close</button>`
+            : `<p class="hint">${esc(((_a = STORE.teacher(name)) === null || _a === void 0 ? void 0 : _a.mod) || 'The coordinator')}, Parth or Manish closes it once it's fixed.</p>`}</section>`;
+    }).join('');
+}
+function resolveSafety(id) {
+    const u = SESSION.get();
+    const f = STORE.get('feedback').find((x) => x.id === id);
+    if (!f || !canResolveSafety(u, f.teacher))
+        return;
+    const note = $('sf_' + id).value.trim();
+    if (note.length < 10) {
+        setErr('sf_' + id + 'Err', 'Say what was done — a sentence is enough.');
+        $('sf_' + id).focus();
+        return;
+    }
+    STORE.update('feedback', id, { safetyFix: { note, by: u.name, at: new Date().toISOString() } });
+    notify([...topKeys(), modKey(f.teacher)], `Safety concern resolved · ${schoolLabel(schoolName(f.school))}`, `${f.teacher} · ${note}`);
+    flash('ok', 'Safety concern resolved and closed.');
     render();
 }

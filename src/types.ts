@@ -18,6 +18,7 @@ interface Feedback {
   ratings: Record<string, number>; critical: Record<string, string>;
   judgement: { independence: string; improvement: string; action: string };
   rag: RagKey; note: string; safety: boolean; score: number | null;
+  safetyFix?: { note: string; by: string; at: string }; // a flagged safety concern, resolved and closed
   actionPlan?: string; nextVisit?: string; // added later; older records may not have them
   inAt?: string; inDist?: number; // the coordinator's check-in at the school this review was written under
   grades?: string[]; modules?: string[]; // every standard and module this review covers (grade/module hold them joined, for older readers)
