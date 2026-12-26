@@ -1082,3 +1082,23 @@ h1,h2,.section-title{overflow-wrap:break-word;min-width:0}
 .g-trend{display:block;font-size:14px;font-weight:650;line-height:1.25;letter-spacing:0;white-space:normal}
 .g-trend .trend{font-size:inherit;white-space:normal}
 .row-main,.row-main b,.row-main small{min-width:0;overflow-wrap:anywhere}
+/* ---- Attendance tracker ---- */
+.month-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.month-nav b{font-size:16px;font-weight:650}
+.att-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;margin:0 0 12px;border-radius:var(--r);background:var(--brand-soft);color:var(--brand-ink);font-size:14px}
+.att-filter .link-btn{margin:0}
+.att-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 12px}
+.att-legend-row{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
+.att-legend-row span{display:inline-flex;align-items:center;gap:6px}
+.att-legend-row i{width:10px;height:10px;border-radius:3px}
+.att-sort select{min-height:38px;width:auto;padding:6px 30px 6px 12px;border-radius:999px;font-size:13.5px;font-weight:600;background-color:var(--surface)}
+.att-row{align-items:center;gap:10px}
+.att-row .row-main{flex:1 1 auto}
+.stack.mini{height:6px;margin-top:8px;max-width:180px}
+.att-figs{display:grid;grid-template-columns:repeat(3,52px);gap:4px;flex:none;text-align:right}
+.att-figs b{display:block;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.att-figs small{display:block;font-size:11px;line-height:1.2;color:var(--muted)}
+.att-figs .g b{color:var(--green)}
+.att-figs .a b{color:var(--amber)}
+.att-figs .r b{color:var(--red)}
+@media(max-width:480px){.tab.s-md .lbl{display:none}.tab.s-md .lbl-s{display:inline}}

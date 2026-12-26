@@ -594,7 +594,11 @@ function tabsFor(u) {
         return [{ id: 'upd', label: 'Updates', icon: 'megaphone' }];
     const t = [{ id: 'overview', label: 'Overview', icon: 'chart' }, { id: 'teachers', label: 'Teachers', icon: 'users' }];
     if (seesAll(u))
-        t.push({ id: 'coords', label: 'Coordinators', icon: 'briefcase', short: 'Coords', at: 'sm' }, { id: 'leave', label: 'Leave', icon: 'calx' });
+        t.push({ id: 'coords', label: 'Coordinators', icon: 'briefcase', short: 'Coords', at: seesOrg(u) ? 'md' : 'sm' });
+    if (seesOrg(u))
+        t.push({ id: 'att', label: 'Attendance', icon: 'clock', short: 'Attend', at: 'md' });
+    if (seesAll(u))
+        t.push({ id: 'leave', label: 'Leave', icon: 'calx' });
     t.push({ id: 'upd', label: 'Updates', icon: 'megaphone' });
     return t;
 }
@@ -619,7 +623,7 @@ function go(tab) {
 }
 function openTeacher(name) {
     const u = SESSION.get();
-    if (u.role === 'ceo' && !SCH && !CSEL)
+    if (u.role === 'ceo' && !SCH && !CSEL && TAB.ceo !== 'att')
         TAB.ceo = 'teachers'; // from a school or coordinator page, stay there
     SEL = name;
     render();
@@ -2389,7 +2393,7 @@ function teacherDetail(u, name) {
     const t = STORE.teacher(name);
     const lv = leaveOn(name);
     const tasks = STORE.get('tasks').filter((x) => x.teacher === name).slice().reverse();
-    return backLink(u.role === 'mod' ? 'My teachers' : CSEL ? CSEL : SCH && SCH !== '*' ? schoolLabel(schoolName(SCH)) : 'All teachers', 'closeTeacher()') +
+    return backLink(u.role === 'mod' ? 'My teachers' : CSEL ? CSEL : SCH && SCH !== '*' ? schoolLabel(schoolName(SCH)) : TAB[u.role] === 'att' ? 'Attendance' : 'All teachers', 'closeTeacher()') +
         pageHead(esc(name), esc(schoolsOfTeacher(t).map((s) => s.name).join(', ')) + (u.role === 'ceo' ? ` · Coordinator ${esc(t.mod)}` : '')) +
         (lv ? `<div class="notice info">${ic('calx', 18)}<span>On approved ${esc(lv.type.toLowerCase())} leave until ${fmtD(lv.to)}.</span></div>` : '') +
         (coversOn(name).length ? `<div class="notice info">${ic('pin', 18)}<span>School change: at <b>${esc(coversOn(name).map((x) => schoolLabel(schoolName(x.school))).join(', '))}</b> today.</span></div>` : '') +
@@ -4357,7 +4361,7 @@ const VIEWS = {
     'mod:cal': mCalendar, 'mod:leave': mLeave, 'mod:upd': updatesView,
     'ceo:overview': (u) => SEL ? teacherDetail(u, SEL) : CSEL ? coordDetail(u, CSEL) : SCH === '*' ? schoolsList(u) : SCH ? schoolDetail(u, SCH) : cOverview(u),
     'ceo:teachers': (u) => ADDM && isTop(u) ? memberForm(u) : MODV && canModules(u) ? modulesView(u) : ASG && isTop(u) ? assignForm(u) : SEL ? teacherDetail(u, SEL) : cTeachers(u),
-    'ceo:coords': (u) => SEL ? teacherDetail(u, SEL) : CSEL ? coordDetail(u, CSEL) : cCoords(u), 'ceo:leave': cLeave, 'ceo:upd': updatesView,
+    'ceo:att': (u) => SEL ? teacherDetail(u, SEL) : seesOrg(u) ? attTracker() : cOverview(u), 'ceo:coords': (u) => SEL ? teacherDetail(u, SEL) : CSEL ? coordDetail(u, CSEL) : cCoords(u), 'ceo:leave': cLeave, 'ceo:upd': updatesView,
     'ops:req': opsRequests, 'ops:upd': updatesView, 'hr:upd': updatesView,
 };
 // Start-up: find the server (hosted site) or stay on-device (preview), then draw and keep in step.
@@ -4512,4 +4516,69 @@ function resolveSafety(id) {
     notify([...topKeys(), modKey(f.teacher)], `Safety concern resolved · ${schoolLabel(schoolName(f.school))}`, `${f.teacher} · ${note}`);
     flash('ok', 'Safety concern resolved and closed.');
     render();
+}
+let ATV = 'teachers';
+let ATO = 'attention';
+let ATMO = 0;
+let ATF = null;
+function setAtv(k) { ATV = k; ATF = null; render(); }
+function setAto(k) { ATO = k; render(); }
+function atMonth(d) { ATMO = Math.min(0, ATMO + d); render(); }
+function atFilter(kind, id) { ATF = { kind, id }; ATV = 'teachers'; render(); window.scrollTo(0, 0); }
+function attStat(name, month) {
+    const a = attMonth(name, month);
+    const wh = workHours(name, month + '-01', lastDayOf(month));
+    return { name, due: a.present + a.absent, onTime: a.present - a.late, late: a.late, missed: a.absent, delayMins: a.avgDelay * a.present, delayDays: a.present,
+        perWeek: wh.perWeek, hoursDays: wh.days, inToday: teacherAtt(name).some((x) => x.date === todayStr() && x.inTime) };
+}
+// A group's figures: days added up across its teachers; hours a week averaged over teachers who logged hours.
+function attSum(xs) {
+    const due = xs.reduce((s, x) => s + x.due, 0), onTime = xs.reduce((s, x) => s + x.onTime, 0), late = xs.reduce((s, x) => s + x.late, 0), missed = xs.reduce((s, x) => s + x.missed, 0);
+    const dd = xs.reduce((s, x) => s + x.delayDays, 0);
+    const wk = xs.filter((x) => x.hoursDays);
+    return { due, onTime, late, missed, pct: due ? Math.round((100 * onTime) / due) : null, delay: dd ? Math.round(xs.reduce((s, x) => s + x.delayMins, 0) / dd) : null,
+        perWeek: wk.length ? Math.round(wk.reduce((s, x) => s + x.perWeek, 0) / wk.length) : null, inToday: xs.filter((x) => x.inToday).length, n: xs.length };
+}
+function attRow(label, sub, x, fn) {
+    const seg = (k, v) => v ? `<span class="seg-${k}" style="flex:${v}"></span>` : '';
+    const tone = x.pct == null ? '' : x.pct >= 90 ? 'g' : x.pct >= 75 ? 'a' : 'r';
+    return `<button class="row-item tap att-row" data-q="${esc((label + ' ' + sub).toLowerCase())}" onclick="${fn}"><span class="row-main"><b>${esc(label)}</b><small>${esc(sub)}</small>
+      <span class="stack mini" role="img" aria-label="${x.onTime} on time, ${x.late} late, ${x.missed} missed">${seg('green', x.onTime)}${seg('amber', x.late)}${seg('red', x.missed)}</span></span>
+    <span class="att-figs"><span class="${tone}"><b>${x.pct == null ? '—' : x.pct + '%'}</b><small>on time</small></span><span><b>${x.delay == null ? '—' : x.delay + 'm'}</b><small>delay</small></span><span><b>${x.perWeek == null ? '—' : hrs(x.perWeek) + 'h'}</b><small>per week</small></span></span></button>`;
+}
+function attTracker() {
+    const d = parseD(todayStr());
+    d.setDate(1);
+    d.setMonth(d.getMonth() + ATMO);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const cur = ATMO === 0;
+    const ts = STORE.get('teachers');
+    const stats = new Map(ts.map((t) => [t.name, attStat(t.name, month)]));
+    const inF = (t) => !ATF || (ATF.kind === 'school' ? (t.schools || []).includes(ATF.id) : t.mod === ATF.id);
+    const scope = ts.filter(inF);
+    const all = attSum(scope.map((t) => stats.get(t.name)));
+    const sorted = (rows) => rows.sort((a, b) => {
+        var _a, _b, _c, _d, _e, _f;
+        return ATO === 'az' ? a.label.localeCompare(b.label) : ATO === 'delay' ? ((_a = b.x.delay) !== null && _a !== void 0 ? _a : -1) - ((_b = a.x.delay) !== null && _b !== void 0 ? _b : -1) : ATO === 'hours' ? ((_c = a.x.perWeek) !== null && _c !== void 0 ? _c : 1e9) - ((_d = b.x.perWeek) !== null && _d !== void 0 ? _d : 1e9)
+            : ((_e = a.x.pct) !== null && _e !== void 0 ? _e : 101) - ((_f = b.x.pct) !== null && _f !== void 0 ? _f : 101) || (b.x.missed - a.x.missed);
+    });
+    const group = (xs) => attSum(xs.map((t) => stats.get(t.name)));
+    const rows = ATV === 'teachers'
+        ? scope.map((t) => ({ label: t.name, sub: `${schoolsOfTeacher(t).map((x) => schoolLabel(x.name)).join(', ')} · ${t.mod}`, x: group([t]), fn: `openTeacher('${esc(t.name)}')` }))
+        : ATV === 'schools'
+            ? STORE.get('schools').map((sc) => { const xs = ts.filter((t) => (t.schools || []).includes(sc.id)); return { label: schoolLabel(sc.name), sub: `${plural(xs.length, 'teacher')} · ${sc.mod}`, x: group(xs), fn: `atFilter('school','${sc.id}')` }; })
+            : STORE.get('moderators').map((m) => { const xs = ts.filter((t) => t.mod === m); return { label: m, sub: `${plural(xs.length, 'teacher')} · ${plural(schoolsOfMod(m).length, 'school')}`, x: group(xs), fn: `atFilter('mod','${esc(m)}')` }; });
+    const list = sorted(rows.filter((r) => r.x.n)).map((r) => attRow(r.label, r.sub, r.x, r.fn)).join('');
+    const fLabel = ATF ? (ATF.kind === 'school' ? schoolLabel(schoolName(ATF.id)) : ATF.id) : '';
+    return pageHead('Attendance', 'Sign-ins, delays and hours, every teacher.') +
+        `<div class="month-nav"><button class="icon-btn" aria-label="Previous month" onclick="atMonth(-1)">${ic('chevL')}</button><b>${monthName(month)}</b><button class="icon-btn" aria-label="Next month" onclick="atMonth(1)"${cur ? ' disabled' : ''}>${ic('chevR')}</button></div>` +
+        segTabs('Group by', ATV, 'setAtv', [['teachers', 'Teachers', 'users'], ['schools', 'Schools', 'home'], ['coords', 'Coordinators', 'briefcase']]) +
+        (ATF ? `<div class="att-filter"><span>${ATF.kind === 'school' ? 'School' : 'Coordinator'}: <b>${esc(fLabel)}</b></span><button class="link-btn" onclick="ATF=null;render()">${ic('x', 16)}Show all</button></div>` : '') +
+        glance([['On time', all.pct == null ? '—' : `${all.pct}<small>%</small>`, undefined, all.pct != null && all.pct < 75 ? 'red' : all.pct != null && all.pct < 90 ? 'amber' : ''], ['Avg delay', all.delay == null ? '—' : `${all.delay}<small> min</small>`],
+            ['Avg per week', all.perWeek == null ? '—' : `${hrs(all.perWeek)}<small>h</small>`], cur ? ['Signed in today', `${all.inToday}<small>/${all.n}</small>`] : ['Days missed', all.missed, undefined, all.missed ? 'amber' : '']]) +
+        `<div class="att-bar"><div class="att-legend-row"><span><i class="seg-green"></i>On time</span><span><i class="seg-amber"></i>Late</span><span><i class="seg-red"></i>No sign-in</span></div>
+      <label class="att-sort"><span class="sr-only">Sort</span><select onchange="setAto(this.value)">${[['attention', 'Needs attention'], ['delay', 'Most delay'], ['hours', 'Fewest hours'], ['az', 'A–Z']].map(([k, l]) => `<option value="${k}"${ATO === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>` +
+        (ATV === 'teachers' ? searchBox('attList', 'Search teacher, school or coordinator') : '') +
+        `<div class="card list" id="attList">${list || empty('clock', 'No attendance yet', 'Sign-ins for this month appear here.')}</div>
+    <p class="hint">On time = signed in by their reporting time, out of the working days they were due (leave and holidays don't count). Hours a week = all of a day's check-ins added up, averaged over the weeks they worked.</p>`;
 }
