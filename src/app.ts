@@ -1614,7 +1614,7 @@ function opsRequests(u: User): string {
   const list = OPF === 'All' ? all : all.filter((r) => reqStatus(r) === OPF);
   const chip = (k: string, label: string) => `<button class="chip${OPF === k ? ' on' : ''}" aria-pressed="${OPF === k}" onclick="setOPF('${k}')">${label} <span>${k === 'All' ? all.length : all.filter((r) => reqStatus(r) === k).length}</span></button>`;
   return pageHead('Component requests', 'Confirm an expected date, then mark it fulfilled.',
-    `<button class="btn sm" onclick="dlRequests()">${ic('download', 16)}Excel (${open})</button><button class="btn ghost sm" onclick="openPage('kits')">${ic('package', 16)}Projects</button>`) +
+    `<button class="btn ghost sm" onclick="dlRequests()">${ic('download', 16)}Excel (${open})</button><button class="btn ghost sm" onclick="openPage('kits')">${ic('package', 16)}Projects</button>`) +
     (() => { const k = opsKpi(all); return glance([['Overdue', `${k.overdue}<small>/${k.open} open</small>`, undefined, k.overdue ? 'red' : ''],
       ['Avg days to fulfil', k.avgDays == null ? '—' : k.avgDays.toFixed(1)], [`Within ${CONFIG.opsSlaDays} days`, k.slaPct == null ? '—' : k.slaPct + '%'], ['Expected dates kept', k.etaPct == null ? '—' : k.etaPct + '%']]); })() +
     `
@@ -1677,7 +1677,7 @@ function mTeachers(u: User): string {
     + (visitDue ? visitTargetCard(u) : '') + reconCard(u) + timingsCard(u) + carryCard(u);
   const nIn = names.filter((n) => teacherAtt(n).some((a) => a.date === today && a.inTime)).length;
   const openReqs = STORE.get('requests').filter((r) => names.includes(r.teacher) && !r.fulfilledAt && r.status !== 'Fulfilled' && !(r.special && r.status === 'Rejected')).length;
-  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>`) +
+  return pageHead('My teachers', `${ts.length} teachers · ${schoolsOfMod(u.name).length} schools`, `<button class="btn ghost sm" onclick="openAddMember()">${ic('plus', 16)}Add teacher</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>`) +
     (needs ? (sOpen.length ? needs : `<h2 class="section-title">Needs you</h2>${needs}`) : todoList([])) +
     glance([['Signed in today', `${nIn}<small>/${names.length}</small>`, "TRK='in';openFold('sign','render()')"], ['Not signed in', notInToday(names).length, "TRK='notin';openFold('sign','render()')", notInToday(names).length ? 'amber' : ''],
       ['Schools visited', `${vs.done}<small>/${vs.target}</small>`, "openFold('visits')"], ['Open requests', openReqs, "openFold('reqs')"]]) +
@@ -1758,7 +1758,7 @@ function scoresDl(names: string[], one?: string): string {
     <p class="hint" style="margin-top:0">Excel with every heading and every point under it, visit by visit. Leave the dates empty for all visits.</p>
     <div class="grid2"><div><label class="field-l" for="scFrom">From</label><input type="date" id="scFrom"></div><div><label class="field-l" for="scTo">To</label><input type="date" id="scTo" max="${todayStr()}"></div></div>
     <p class="err" id="scErr" role="alert"></p>
-    <button class="btn block" onclick="dlScores()">${ic('download', 18)}Download scores (Excel)${one ? '' : ` — ${plural(names.length, 'teacher')}`}</button></section>`;
+    <button class="btn ghost block" onclick="dlScores()">${ic('download', 18)}Download scores (Excel)${one ? '' : ` — ${plural(names.length, 'teacher')}`}</button></section>`;
 }
 function dlScores(): void {
   const from = $('scFrom').value || '0000-01-01', to = $('scTo').value || '9999-12-31';
@@ -2076,7 +2076,7 @@ function cTeachers(u: User): string {
   if (CTS === 'profiles' && canSeeProfiles(u)) return pageHead('Teachers', 'Profiles of every teacher and coordinator, and upcoming birthdays.', `<button class="btn ghost sm" onclick="reportProfiles()">${ic('download', 16)}Profiles</button>`) + tabs + profilesAdmin();
   if (CTS === 'plans') return pageHead('Teachers', 'Lesson plan progress — Theory and Activity ticked separately, by standard. Add modules from the menu (tap your photo) → Modules.') + tabs + plansAdmin(u);
   return pageHead('Teachers', 'Sorted by risk — red first. Tap a teacher for their trend.',
-    `${isTop(u) ? `<button class="btn sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}`) +
+    `${isTop(u) ? `<button class="btn ghost sm" onclick="openAddMember()">${ic('plus', 16)}Add member</button><button class="btn ghost sm" onclick="openAssign()">${ic('pin', 16)}School change</button>` : ''}`) +
     tabs + searchBox('tTable', 'Search teacher or coordinator') +
     `<div class="card flush"><div class="table-wrap"><table class="tbl clickable"><thead><tr><th>Teacher</th><th>Coordinator</th><th class="num">Visits</th><th class="num">Score</th><th class="num">Growth</th><th>Status</th></tr></thead><tbody id="tTable">
     ${ts.map(({ t, rag }) => { const g = teacherGrowth(t.name); return `<tr tabindex="0" data-q="${esc((t.name + ' ' + t.mod).toLowerCase())}" onclick="openTeacher('${esc(t.name)}')" onkeydown="if(event.key==='Enter')openTeacher('${esc(t.name)}')">
@@ -2650,7 +2650,7 @@ function reportCard(u: User): string {
   return `<section class="card"><h3 class="card-title">Monthly report</h3>
     <p class="hint">A one-page summary${u.role === 'teacher' ? ' of your attendance, classes and modules' : ' of your visits and your teachers'}. In the print window choose <b>Save as PDF</b>.</p>
     <label class="field-l" for="rpMonth">Month</label><input id="rpMonth" type="month" value="${todayStr().slice(0, 7)}" max="${todayStr().slice(0, 7)}">
-    <button class="btn block" onclick="downloadMonthReport()">${ic('download', 18)}Download report (PDF)</button></section>`;
+    <button class="btn ghost block" onclick="downloadMonthReport()">${ic('download', 18)}Download report (PDF)</button></section>`;
 }
 function downloadMonthReport(): void {
   const u = SESSION.get()!; const month = ($('rpMonth').value || todayStr().slice(0, 7)).slice(0, 7);

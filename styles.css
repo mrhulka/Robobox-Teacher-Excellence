@@ -205,17 +205,17 @@ h1{font-size:26px;line-height:1.15;font-weight:750;letter-spacing:-.02em;margin:
 .stat-n.sm{font-size:16px;padding-top:5px}
 
 /* ---- Buttons ---- */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:1px solid transparent;border-radius:14px;background:var(--brand);color:var(--ink);font-weight:700;font-size:15.5px;text-decoration:none;white-space:nowrap;transition:transform .1s var(--ease),background .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;max-width:100%;padding:0 18px;border:1px solid transparent;border-radius:999px;background:var(--brand);color:var(--ink);font-weight:600;font-size:14.5px;line-height:1.25;text-align:center;text-decoration:none;box-shadow:var(--glow);transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast),color var(--t-fast),transform var(--t-press) var(--ease)}
 .btn:hover{background:var(--brand-hover)}
 .btn:active{transform:scale(.97)}
 .btn.block{display:flex;width:100%;margin-top:16px}
-.btn.lg{min-height:54px;font-size:16.5px;margin:18px 0 8px}
-.btn.dark{background:var(--ink);color:var(--c-fff)}
-.btn.dark:hover{background:var(--c-1e293b)}
-.btn.ghost{background:var(--surface);border-color:var(--line);color:var(--ink)}
-.btn.ghost:hover{background:var(--surface-2)}
-.btn.sm{min-height:44px;padding:0 13px;font-size:14px;border-radius:12px;gap:6px}
-@media(hover:hover) and (pointer:fine){.btn.sm{min-height:38px}}
+.btn.lg{min-height:54px;font-size:16.5px;font-weight:650;margin:18px 0 8px}
+.btn.dark{background:var(--ink);color:var(--c-fff);box-shadow:none}
+.btn.dark:hover{background:var(--c-33373e)}
+.btn.ghost{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:none}
+.btn.ghost:hover{background:var(--surface-2);border-color:var(--muted)}
+.btn.sm{min-height:40px;padding:0 15px;font-size:13.5px;gap:6px}
+.btn:disabled,.btn[aria-disabled="true"]{cursor:not-allowed;background:var(--sunken);color:var(--muted);border-color:transparent;box-shadow:none;transform:none}
 .link-btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 2px;border:0;background:none;color:var(--ink-2);font-weight:650;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 .back-link{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:0 0 4px -8px;padding:8px 12px 8px 4px;border:0;border-radius:10px;background:none;color:var(--muted);font-weight:600;font-size:14.5px}
 .back-link:hover{color:var(--ink);background:var(--sunken)}
@@ -424,8 +424,8 @@ input[type=file]{padding:10px;font-size:14px}
 .date-chip b{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
 .date-chip small{font-size:11px;font-weight:700}
 .row-item.past{opacity:.55}
-.btn.danger{background:var(--red);color:var(--c-fff)}
-.btn.danger:hover{background:var(--c-991b1b)}
+.btn.danger{background:var(--surface);color:var(--red);border-color:var(--c-f6c4be);box-shadow:none}
+.btn.danger:hover{background:var(--red-soft);border-color:var(--red)}
 .switch-row.tight{margin-top:14px;padding:12px 14px}
 .notice.as-btn{width:100%;border:0;text-align:left;cursor:pointer}
 .d-event{background:var(--blue)}
@@ -563,15 +563,7 @@ h1{font-size:30px;font-weight:700;line-height:1.05}
 .card.list .empty{border:0;background:none}
 
 /* buttons: pills; yellow is the action, with its glow */
-.btn,.btn.sm,.chip{border-radius:999px;transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast),color var(--t-fast),transform var(--t-press) var(--ease)}
-.btn{min-height:46px;font-weight:600;font-size:14.5px;box-shadow:var(--glow)}
-.btn:hover{background:var(--brand-hover)}
-.btn.sm{min-height:40px;font-size:13.5px;padding:0 15px}
-.btn.lg{min-height:54px;font-weight:650}
-.btn.ghost{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:none}
-.btn.ghost:hover{background:var(--surface-2);border-color:var(--muted)}
-.btn.dark{background:var(--ink);color:var(--c-fff);box-shadow:none}.btn.dark:hover{background:var(--c-33373e)}
-.btn.danger{background:var(--surface);color:var(--red);border-color:var(--c-f6c4be);box-shadow:none}.btn.danger:hover{background:var(--red-soft);border-color:var(--red)}
+.chip{border-radius:999px;transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast),color var(--t-fast),transform var(--t-press) var(--ease)}
 .btn:active,.chip:active{transform:scale(.97)}
 .icon-btn{border-radius:14px;border-color:var(--hairline);box-shadow:var(--sh-1);color:var(--ink-2);transition:background-color var(--t-fast),color var(--t-fast),transform var(--t-press) var(--ease)}
 .icon-btn:hover{color:var(--ink)}
@@ -749,7 +741,7 @@ h1{font-size:34px;letter-spacing:-.035em}
 
 /* the one action: yellow pill with a slow light sweep */
 .btn.cta{position:relative;overflow:hidden;min-height:54px;font-size:16px;font-weight:650;box-shadow:0 10px 26px var(--c-a242-190-20-42),inset 0 1px 0 var(--c-a255-255-255-5)}
-.btn.cta::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(100deg,transparent,var(--c-a255-255-255-55),transparent);animation:rb-sheen 3.4s var(--ease) 1.2s infinite;pointer-events:none}
+.btn.cta::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(100deg,transparent,var(--c-a255-255-255-55),transparent);animation:rb-sheen 3.4s var(--ease) 1.2s 3;pointer-events:none}
 @keyframes rb-sheen{0%{transform:translateX(-120%)}60%,100%{transform:translateX(260%)}}
 
 /* charcoal hero card (check-in, present today, coordinator check-in) */
@@ -782,7 +774,7 @@ h1{font-size:34px;letter-spacing:-.035em}
 .present-hero{display:flex;align-items:center;gap:18px}
 .present-hero b{display:block;font-size:17px;margin-bottom:6px}
 .present-hero span{display:block;font-size:13px;color:var(--c-c3c7cd);line-height:1.45}
-.link-btn{margin-top:8px;padding:0;border:0;background:none;color:var(--brand);font:650 13.5px Inter,sans-serif;cursor:pointer}
+.link-btn{margin-top:8px;padding:0;border:0;background:none;color:var(--brand-ink);font-weight:650;font-size:13.5px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--brand);text-decoration-thickness:2px;text-underline-offset:3px}
 .present-hero .ring-n{font-size:20px}
 
 /* lesson status: a pill track; Done charcoal, Partly yellow, Not done red */
@@ -1085,7 +1077,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 /* ---- Overflow guards: nothing pushes past its box or the screen ---- */
 body{overflow-x:clip}
 h1,h2,.section-title{overflow-wrap:break-word;min-width:0}
-.btn{max-width:100%;white-space:normal;text-align:center;line-height:1.25}
+
 .g-cell{overflow:hidden}
 .g-trend{display:block;font-size:14px;font-weight:650;line-height:1.25;letter-spacing:0;white-space:normal}
 .g-trend .trend{font-size:inherit;white-space:normal}
